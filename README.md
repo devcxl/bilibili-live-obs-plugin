@@ -2,7 +2,7 @@
 
 ![](docs/img/bilibili-live-obs-demo.png)
 
-C++ 原生 OBS 插件，提供 B站直播控制面板：扫码登录、标题/分区设置、一键开播/停播、RTMP 推流信息、实时弹幕显示。
+C++ 原生 OBS 插件，提供 B站直播控制面板：扫码登录、标题/分区设置、一键开播/停播、RTMP 推流信息、实时弹幕显示，以及基于 Azure 语音服务的弹幕语音播报（双通道音频分流）。
 
 ## 安装
 
@@ -32,10 +32,11 @@ sudo rm -rf /usr/share/obs/obs-plugins/bili-live-obs
 ### 从源码编译
 
 ```bash
-# 依赖
+# 依赖（OBS 30+ / Qt6）
 sudo apt install cmake ninja-build g++ pkg-config \
   libobs-dev libobs-frontend-api-dev \
-  qtbase5-dev libcurl4-openssl-dev libqrencode-dev libssl-dev
+  qt6-base-dev qt6-websockets-dev qt6-multimedia-dev \
+  libcurl4-openssl-dev libqrencode-dev libssl-dev libbrotli-dev
 
 # 编译
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -61,16 +62,43 @@ sudo cp build/libbilibili-live-obs.so /usr/lib/obs-plugins/
 - 插件**仅支持单账号**：同一时间只有一个登录态，不支持多账号切换
 - 登录后右上角显示退出按钮，点击清除登录态
 
+## 弹幕与语音播报（可选）
+
+这两项功能需要分别申请第三方凭据；所有凭据仅保存在本地配置文件（敏感字段加密），不会上传到第三方服务器：
+
+- **实时弹幕**：需要 B站直播开放平台（Open Live）的项目 App ID、AccessKey ID、AccessKey Secret 与主播身份码
+- **弹幕语音播报**：需要 Azure 语音服务（Speech）的 Key（提供免费层）
+
+完整申请流程、配置步骤与常见问题见 **[新用户使用指南](docs/user-guide.md)**：
+
+- [实时弹幕：凭据申请与配置](docs/user-guide.md#5-实时弹幕需申请开放平台凭据)
+- [语音播报：Azure 申请与双通道配置](docs/user-guide.md#6-弹幕语音播报-tts需申请-azure-密钥)
+
 ## 项目结构
 
 ```
-├── CMakeLists.txt           # 构建系统
+├── CMakeLists.txt            # 构建系统
 ├── src/
-│   ├── plugin-main.cpp      # OBS 入口
-│   ├── config-manager.h/.cpp # 配置持久化 + 加密
-│   ├── bilibili-api.h/.cpp   # HTTP 客户端 + B站 API
-│   ├── auth-service.h/.cpp   # 登录/用户/直播服务
-│   └── bili-dock.h/.cpp      # Qt5 面板 UI
+│   ├── plugin-main.cpp       # OBS 入口与服务装配
+│   ├── bili-dock.*           # 停靠面板 UI
+│   ├── danmaku-display.*     # 弹幕展示组件
+│   ├── auth-service.*        # 登录/用户/直播服务
+│   ├── bilibili-api.*        # B站 Web API 客户端
+│   ├── config-manager.*      # 配置持久化 + 加密
+│   ├── danmaku-ws.*          # 弹幕长连客户端
+│   ├── danmaku/              # 开放平台协议（签名/编解码/解析）
+│   └── tts/                  # 语音播报（Azure 后端 + 双通道音频）
+├── tests/                    # Qt Test 单元/集成测试
+├── tools/tts-poc/            # TTS 可行性原型
+├── docs/                     # 用户指南、ADR、方案、调研
 ├── data/                     # locale 等运行时数据
 └── .github/workflows/        # CI 自动构建 + Release
 ```
+
+## 文档
+
+- [文档索引](docs/README.md)
+- [新用户使用指南](docs/user-guide.md)
+- [架构总览](docs/dev/architecture.md)
+- [测试指南](docs/dev/testing.md)
+- [ADR（架构决策记录）](docs/adr/)
