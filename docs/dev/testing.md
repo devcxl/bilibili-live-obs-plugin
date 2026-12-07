@@ -50,13 +50,14 @@ cmake -B build -G Ninja -DBUILD_TESTING=OFF
 | `test_open_live_client` | `start_app` / 心跳 / `end_app` 的请求结构（URL、header、body、签名）；响应解析的成功/错误/畸形分支 |
 | `test_danmaku_ws_lifecycle` | 连接状态机（Closed/Connecting/Connected）、鉴权、心跳、手动关闭后不重连、析构安全 |
 | `test_danmaku_ws_failover` | 多集群 `wss_link` 轮换、单链接冷却、指数退避、`start_app` 7001 冷却、`end_app` 并发上限 |
-| `test_tts_audio_routing` | 路由矩阵默认值、全局通道开关、配置向后兼容、OBS 音频源注册与泵送 |
+| `test_tts_audio_routing` | 路由矩阵默认值、全局通道开关、配置向后兼容（调用真实 `ConfigManager::parse_tts_routing`）、OBS 音频源注册表生命周期 |
 
 ### 覆盖边界
 
 这些测试**刻意不覆盖**：
 
-- Qt Widgets 布局与交互（需要 OBS 宿主与真实 GUI）
+- Qt Widgets 布局与交互（需要 OBS 宿主与真实 GUI），包括 TTS 设置对话框的试听回滚行为
+- `QAudioSink` 的真实设备状态（设备缺失、热拔、重建 sink）依赖宿主音频环境，由手动验证覆盖
 - `BilibiliApi` 的 libcurl 请求（需要真实网络或完整 curl mock）
 - Azure 真实合成音质与延迟（属于外部服务，见 `tools/tts-poc` 的实测数据）
 

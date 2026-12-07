@@ -140,6 +140,87 @@ danmaku::OpenLiveCredentials ConfigManager::open_live_credentials() const
     return creds;
 }
 
+TtsConfig ConfigManager::tts_runtime_config() const
+{
+    TtsConfig c;
+    c.enabled = tts.enabled;
+    c.key = QString::fromStdString(tts.key);
+    c.region = QString::fromStdString(tts.region);
+    c.voice = QString::fromStdString(tts.voice);
+    c.rate = QString::fromStdString(tts.rate);
+    c.pitch = QString::fromStdString(tts.pitch);
+    c.volume = tts.volume;
+    c.entry_filter = static_cast<TtsEntryFilter>(tts.entry_filter);
+    c.merge_enabled = tts.merge_enabled;
+
+    c.device_enabled = tts.device_enabled;
+    c.audio_device_id = QString::fromStdString(tts.audio_device_id);
+    c.device_volume = tts.device_volume;
+    c.to_device = {tts.to_device.danmaku, tts.to_device.gift, tts.to_device.sc,
+                   tts.to_device.guard, tts.to_device.entry, tts.to_device.like};
+
+    c.obs_enabled = tts.obs_enabled;
+    c.to_obs = {tts.to_obs.danmaku, tts.to_obs.gift, tts.to_obs.sc,
+                tts.to_obs.guard, tts.to_obs.entry, tts.to_obs.like};
+    return c;
+}
+
+void ConfigManager::apply_runtime_tts_config(const TtsConfig &c)
+{
+    tts.enabled = c.enabled;
+    tts.key = c.key.toStdString();
+    tts.region = c.region.toStdString();
+    tts.voice = c.voice.toStdString();
+    tts.rate = c.rate.toStdString();
+    tts.pitch = c.pitch.toStdString();
+    tts.volume = c.volume;
+    tts.entry_filter = static_cast<int>(c.entry_filter);
+    tts.merge_enabled = c.merge_enabled;
+
+    tts.device_enabled = c.device_enabled;
+    tts.audio_device_id = c.audio_device_id.toStdString();
+    tts.device_volume = c.device_volume;
+    tts.to_device = {c.to_device.danmaku, c.to_device.gift, c.to_device.sc,
+                     c.to_device.guard, c.to_device.entry, c.to_device.like};
+
+    tts.obs_enabled = c.obs_enabled;
+    tts.to_obs = {c.to_obs.danmaku, c.to_obs.gift, c.to_obs.sc,
+                  c.to_obs.guard, c.to_obs.entry, c.to_obs.like};
+}
+
+void ConfigManager::parse_tts_routing(const json &tts_json, TtsConfigData &tts)
+{
+    const TtsRoutingRulesData legacy{
+        tts_json.value("read_danmaku", true),
+        tts_json.value("read_gift", true),
+        tts_json.value("read_sc", true),
+        tts_json.value("read_guard", true),
+        tts_json.value("read_entry", true),
+        tts_json.value("read_like", false),
+    };
+
+    auto parse_rules = [](const json &node, TtsRoutingRulesData &out) {
+        out.danmaku = node.value("danmaku", true);
+        out.gift = node.value("gift", true);
+        out.sc = node.value("sc", true);
+        out.guard = node.value("guard", true);
+        out.entry = node.value("entry", true);
+        out.like = node.value("like", false);
+    };
+
+    if (tts_json.contains("to_device")) {
+        parse_rules(tts_json["to_device"], tts.to_device);
+    } else {
+        tts.to_device = legacy;
+    }
+
+    if (tts_json.contains("to_obs")) {
+        parse_rules(tts_json["to_obs"], tts.to_obs);
+    } else {
+        tts.to_obs = legacy;
+    }
+}
+
 ConfigManager::ConfigManager()
 {
     key_ = load_or_create_key();
@@ -326,43 +407,7 @@ void ConfigManager::load()
         tts.device_volume = tj.value("device_volume", tts.volume);
         tts.obs_enabled = tj.value("obs_enabled", true);
 
-        if (tj.contains("to_device")) {
-            const auto &dj = tj["to_device"];
-            tts.to_device.danmaku = dj.value("danmaku", true);
-            tts.to_device.gift = dj.value("gift", true);
-            tts.to_device.sc = dj.value("sc", true);
-            tts.to_device.guard = dj.value("guard", true);
-            tts.to_device.entry = dj.value("entry", true);
-            tts.to_device.like = dj.value("like", false);
-        } else {
-            // 旧配置向后兼容
-            bool old_danmaku = tj.value("read_danmaku", true);
-            bool old_gift = tj.value("read_gift", true);
-            bool old_sc = tj.value("read_sc", true);
-            bool old_guard = tj.value("read_guard", true);
-            bool old_entry = tj.value("read_entry", true);
-            bool old_like = tj.value("read_like", false);
-            tts.to_device = {old_danmaku, old_gift, old_sc, old_guard, old_entry, old_like};
-        }
-
-        if (tj.contains("to_obs")) {
-            const auto &oj = tj["to_obs"];
-            tts.to_obs.danmaku = oj.value("danmaku", true);
-            tts.to_obs.gift = oj.value("gift", true);
-            tts.to_obs.sc = oj.value("sc", true);
-            tts.to_obs.guard = oj.value("guard", true);
-            tts.to_obs.entry = oj.value("entry", true);
-            tts.to_obs.like = oj.value("like", false);
-        } else {
-            // 旧配置向后兼容
-            bool old_danmaku = tj.value("read_danmaku", true);
-            bool old_gift = tj.value("read_gift", true);
-            bool old_sc = tj.value("read_sc", true);
-            bool old_guard = tj.value("read_guard", true);
-            bool old_entry = tj.value("read_entry", true);
-            bool old_like = tj.value("read_like", false);
-            tts.to_obs = {old_danmaku, old_gift, old_sc, old_guard, old_entry, old_like};
-        }
+        parse_tts_routing(tj, tts);
     }
 
     if (j.contains("danmaku")) {

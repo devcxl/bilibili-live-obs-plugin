@@ -113,12 +113,13 @@ bool ObsAudioSourceRegistry::has_active_sources()
     return false;
 }
 
-std::vector<obs_source_t *> ObsAudioSourceRegistry::get_active_sources()
+std::vector<obs_source_t *> ObsAudioSourceRegistry::acquire_active_sources()
 {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<obs_source_t *> result;
     for (const auto &item : sources_) {
-        if (item.active && item.source) {
+        if (!item.active || !item.source) continue;
+        if (obs_source_get_ref(item.source)) {
             result.push_back(item.source);
         }
     }
@@ -156,6 +157,8 @@ void ObsAudioSourceSink::play(const QByteArray &pcm_data, int sample_rate)
     chunk_frames_ = static_cast<uint32_t>(sample_rate_ * 20 / 1000);
     chunk_bytes_ = static_cast<int>(chunk_frames_ * sizeof(int16_t));
     frame_interval_ns_ = 20ULL * 1000000ULL;
+    // 以采样帧为单调时钟：首帧对齐当前时间，后续按每帧 20ms 推进。
+    // 不用每次 tick 重新读取墙钟，避免 QTimer 抖动造成音频时间线跳变。
     current_timestamp_ns_ = os_gettime_ns();
 
     emit playback_started();
@@ -189,7 +192,7 @@ void ObsAudioSourceSink::on_pump_tick()
     uint32_t send_frames = static_cast<uint32_t>(send_bytes / sizeof(int16_t));
 
     if (send_frames > 0) {
-        auto active_sources = ObsAudioSourceRegistry::instance().get_active_sources();
+        auto active_sources = ObsAudioSourceRegistry::instance().acquire_active_sources();
         if (!active_sources.empty()) {
             struct obs_source_audio audio = {};
             audio.speakers = SPEAKERS_MONO;
@@ -202,6 +205,9 @@ void ObsAudioSourceSink::on_pump_tick()
             for (auto *source : active_sources) {
                 obs_source_output_audio(source, &audio);
             }
+        }
+        for (auto *source : active_sources) {
+            obs_source_release(source);
         }
     }
 

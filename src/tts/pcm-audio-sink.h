@@ -50,4 +50,5 @@ private:
     std::unique_ptr<QAudioSink> audio_sink_;
     std::unique_ptr<QBuffer> buffer_;
     QByteArray pcm_data_;
+    bool needs_recreate_ = false; // 设备失效后，下次 play() 重建 QAudioSink
 };
