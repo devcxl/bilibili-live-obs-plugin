@@ -1,5 +1,6 @@
 #include <QTest>
 #include <QObject>
+#include <obs-module.h>
 #include "tts/tts-types.h"
 #include "tts/obs-audio-source.h"
 #include "config-manager.h"
@@ -24,14 +25,14 @@ void TestTtsAudioRouting::test_default_routing()
     cfg.enabled = true;
 
     // 默认配置下：Normal, Gift, SC, Guard, Entry 默认双通开启，Like 默认关闭
-    uint32_t normal_mask = cfg.calculate_channels(TtsPriority::Normal);
-    QCOMPARE(normal_mask, static_cast<uint32_t>(TtsOutputChannel::Both));
+    TtsOutputChannel normal_mask = cfg.calculate_channels(TtsPriority::Normal);
+    QVERIFY(normal_mask == TtsOutputChannel::Both);
 
-    uint32_t sc_mask = cfg.calculate_channels(TtsPriority::SuperChat);
-    QCOMPARE(sc_mask, static_cast<uint32_t>(TtsOutputChannel::Both));
+    TtsOutputChannel sc_mask = cfg.calculate_channels(TtsPriority::SuperChat);
+    QVERIFY(sc_mask == TtsOutputChannel::Both);
 
-    uint32_t like_mask = cfg.calculate_channels(TtsPriority::Like);
-    QCOMPARE(like_mask, static_cast<uint32_t>(TtsOutputChannel::None));
+    TtsOutputChannel like_mask = cfg.calculate_channels(TtsPriority::Like);
+    QVERIFY(like_mask == TtsOutputChannel::None);
 }
 
 void TestTtsAudioRouting::test_custom_matrix_routing()
@@ -42,20 +43,20 @@ void TestTtsAudioRouting::test_custom_matrix_routing()
     // 进房欢迎：仅本机设备播放（主播听），不推流给观众
     cfg.to_device.entry = true;
     cfg.to_obs.entry = false;
-    uint32_t entry_mask = cfg.calculate_channels(TtsPriority::Entry);
-    QCOMPARE(entry_mask, static_cast<uint32_t>(TtsOutputChannel::Device));
+    TtsOutputChannel entry_mask = cfg.calculate_channels(TtsPriority::Entry);
+    QVERIFY(entry_mask == TtsOutputChannel::Device);
 
     // 普通弹幕：仅推流给观众，主播耳机不播
     cfg.to_device.danmaku = false;
     cfg.to_obs.danmaku = true;
-    uint32_t danmaku_mask = cfg.calculate_channels(TtsPriority::Normal);
-    QCOMPARE(danmaku_mask, static_cast<uint32_t>(TtsOutputChannel::Obs));
+    TtsOutputChannel danmaku_mask = cfg.calculate_channels(TtsPriority::Normal);
+    QVERIFY(danmaku_mask == TtsOutputChannel::Obs);
 
     // 大航海上舰：两端都播
     cfg.to_device.guard = true;
     cfg.to_obs.guard = true;
-    uint32_t guard_mask = cfg.calculate_channels(TtsPriority::Guard);
-    QCOMPARE(guard_mask, static_cast<uint32_t>(TtsOutputChannel::Both));
+    TtsOutputChannel guard_mask = cfg.calculate_channels(TtsPriority::Guard);
+    QVERIFY(guard_mask == TtsOutputChannel::Both);
 }
 
 void TestTtsAudioRouting::test_global_channel_switch()
@@ -66,30 +67,27 @@ void TestTtsAudioRouting::test_global_channel_switch()
     // 关闭本机通道总开关
     cfg.device_enabled = false;
     cfg.obs_enabled = true;
-    uint32_t mask = cfg.calculate_channels(TtsPriority::Normal);
-    QCOMPARE(mask, static_cast<uint32_t>(TtsOutputChannel::Obs));
+    TtsOutputChannel mask = cfg.calculate_channels(TtsPriority::Normal);
+    QVERIFY(mask == TtsOutputChannel::Obs);
 
     // 关闭 OBS 通道总开关
     cfg.device_enabled = true;
     cfg.obs_enabled = false;
     mask = cfg.calculate_channels(TtsPriority::Normal);
-    QCOMPARE(mask, static_cast<uint32_t>(TtsOutputChannel::Device));
+    QVERIFY(mask == TtsOutputChannel::Device);
 
     // TTS 总开关关闭
     cfg.enabled = false;
     mask = cfg.calculate_channels(TtsPriority::Normal);
-    QCOMPARE(mask, static_cast<uint32_t>(TtsOutputChannel::None));
+    QVERIFY(mask == TtsOutputChannel::None);
 }
 
 void TestTtsAudioRouting::test_config_backward_compatibility()
 {
-    // 模拟老版本配置 JSON：仅包含 read_danmaku, read_gift 等扁平字段
+    // 旧版配置：仅有 read_* 扁平字段，迁移应继承到两个通道
     json legacy_json = json::parse(R"({
         "tts": {
             "enabled": true,
-            "key": "",
-            "region": "eastasia",
-            "voice": "zh-CN-XiaoxiaoNeural",
             "volume": 80,
             "read_danmaku": true,
             "read_gift": false,
@@ -104,26 +102,14 @@ void TestTtsAudioRouting::test_config_backward_compatibility()
     const auto &tj = legacy_json["tts"];
     data.enabled = tj.value("enabled", false);
     data.volume = tj.value("volume", 100);
-
     data.device_enabled = tj.value("device_enabled", true);
     data.audio_device_id = tj.value("audio_device_id", "");
     data.device_volume = tj.value("device_volume", data.volume);
     data.obs_enabled = tj.value("obs_enabled", true);
 
-    if (tj.contains("to_device")) {
-        // ...
-    } else {
-        bool old_danmaku = tj.value("read_danmaku", true);
-        bool old_gift = tj.value("read_gift", true);
-        bool old_sc = tj.value("read_sc", true);
-        bool old_guard = tj.value("read_guard", true);
-        bool old_entry = tj.value("read_entry", true);
-        bool old_like = tj.value("read_like", false);
-        data.to_device = {old_danmaku, old_gift, old_sc, old_guard, old_entry, old_like};
-        data.to_obs = {old_danmaku, old_gift, old_sc, old_guard, old_entry, old_like};
-    }
+    // 调用生产迁移函数，而不是在测试中复制实现
+    ConfigManager::parse_tts_routing(tj, data);
 
-    // 验证旧值被无缝继承到新字段
     QVERIFY(data.device_enabled);
     QVERIFY(data.obs_enabled);
     QCOMPARE(data.device_volume, 80);
@@ -131,10 +117,37 @@ void TestTtsAudioRouting::test_config_backward_compatibility()
     QVERIFY(!data.to_device.gift); // 原配置为 false
     QVERIFY(data.to_device.sc);
     QVERIFY(!data.to_device.entry); // 原配置为 false
-
     QVERIFY(data.to_obs.danmaku);
     QVERIFY(!data.to_obs.gift);
     QVERIFY(data.to_obs.sc);
+
+    // 新版配置：显式 to_device / to_obs 优先于旧 read_*
+    json modern_json = json::parse(R"({
+        "tts": {
+            "read_danmaku": true,
+            "to_device": {"danmaku": false, "gift": true, "sc": false, "guard": true, "entry": false, "like": true},
+            "to_obs": {"danmaku": true, "gift": false, "sc": true, "guard": false, "entry": true, "like": false}
+        }
+    })");
+    TtsConfigData modern;
+    ConfigManager::parse_tts_routing(modern_json["tts"], modern);
+    QVERIFY(!modern.to_device.danmaku);
+    QVERIFY(modern.to_device.like);
+    QVERIFY(modern.to_obs.danmaku);
+    QVERIFY(!modern.to_obs.gift);
+    QVERIFY(modern.to_obs.entry);
+
+    // 部分迁移：只有 to_device，to_obs 回退旧 read_*（缺省 true）
+    json partial_json = json::parse(R"({
+        "tts": {
+            "read_gift": false,
+            "to_device": {"danmaku": true, "gift": true, "sc": true, "guard": true, "entry": true, "like": false}
+        }
+    })");
+    TtsConfigData partial;
+    ConfigManager::parse_tts_routing(partial_json["tts"], partial);
+    QVERIFY(partial.to_device.gift);
+    QVERIFY(!partial.to_obs.gift); // read_gift=false 回退
 }
 
 void TestTtsAudioRouting::test_obs_source_registry()
@@ -153,9 +166,12 @@ void TestTtsAudioRouting::test_obs_source_registry()
     // 激活 source1
     reg.set_active(dummy_source1, true);
     QVERIFY(reg.has_active_sources());
-    auto active = reg.get_active_sources();
+    auto active = reg.acquire_active_sources();
     QCOMPARE(active.size(), static_cast<size_t>(1));
     QCOMPARE(active[0], dummy_source1);
+    for (auto *source : active) {
+        obs_source_release(source);
+    }
 
     // 停用 source1
     reg.set_active(dummy_source1, false);

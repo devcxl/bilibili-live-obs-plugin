@@ -11,6 +11,28 @@ enum class TtsOutputChannel : uint32_t {
     Both    = Device | Obs
 };
 
+inline constexpr TtsOutputChannel operator|(TtsOutputChannel lhs, TtsOutputChannel rhs)
+{
+    return static_cast<TtsOutputChannel>(
+        static_cast<uint32_t>(lhs) | static_cast<uint32_t>(rhs));
+}
+
+inline constexpr TtsOutputChannel operator&(TtsOutputChannel lhs, TtsOutputChannel rhs)
+{
+    return static_cast<TtsOutputChannel>(
+        static_cast<uint32_t>(lhs) & static_cast<uint32_t>(rhs));
+}
+
+inline constexpr TtsOutputChannel operator~(TtsOutputChannel value)
+{
+    return static_cast<TtsOutputChannel>(~static_cast<uint32_t>(value));
+}
+
+inline constexpr bool has_channel(TtsOutputChannel mask, TtsOutputChannel channel)
+{
+    return (mask & channel) != TtsOutputChannel::None;
+}
+
 struct TtsRoutingRules {
     bool danmaku = true;   // 普通弹幕
     bool gift = true;      // 礼物送礼
@@ -38,7 +60,7 @@ enum class TtsEntryFilter {
 struct TtsMessage {
     uint64_t id = 0;
     TtsPriority priority = TtsPriority::Normal;
-    uint32_t target_channels = static_cast<uint32_t>(TtsOutputChannel::Both);
+    TtsOutputChannel target_channels = TtsOutputChannel::Both;
     QString text;
     QString sender;
     int64_t timestamp_ms = 0;
@@ -75,9 +97,9 @@ struct TtsConfig {
 
     QString format = "raw-24khz-16bit-mono-pcm";
 
-    uint32_t calculate_channels(TtsPriority priority) const {
-        if (!enabled) return static_cast<uint32_t>(TtsOutputChannel::None);
-        uint32_t mask = 0;
+    TtsOutputChannel calculate_channels(TtsPriority priority) const {
+        if (!enabled) return TtsOutputChannel::None;
+        TtsOutputChannel mask = TtsOutputChannel::None;
         auto match = [](const TtsRoutingRules &r, TtsPriority p) {
             switch (p) {
                 case TtsPriority::Normal: return r.danmaku;
@@ -90,10 +112,10 @@ struct TtsConfig {
             }
         };
         if (device_enabled && match(to_device, priority)) {
-            mask |= static_cast<uint32_t>(TtsOutputChannel::Device);
+            mask = mask | TtsOutputChannel::Device;
         }
         if (obs_enabled && match(to_obs, priority)) {
-            mask |= static_cast<uint32_t>(TtsOutputChannel::Obs);
+            mask = mask | TtsOutputChannel::Obs;
         }
         return mask;
     }

@@ -21,7 +21,9 @@ public:
     void set_active(obs_source_t *source, bool active);
 
     bool has_active_sources();
-    std::vector<obs_source_t *> get_active_sources();
+
+    // 返回的每个源都已 obs_source_get_ref()，调用方必须逐项 obs_source_release()
+    std::vector<obs_source_t *> acquire_active_sources();
 
 private:
     ObsAudioSourceRegistry() = default;

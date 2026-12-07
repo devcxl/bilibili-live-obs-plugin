@@ -1,5 +1,4 @@
 #include "tts-settings-dialog.h"
-#include "obs-audio-source.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
@@ -10,8 +9,8 @@
 #include <QAudioDevice>
 #include <algorithm>
 
-TtsSettingsDialog::TtsSettingsDialog(ConfigManager *cfg, TtsManager *tts_mgr, QWidget *parent)
-    : QDialog(parent), cfg_(cfg), tts_mgr_(tts_mgr)
+TtsSettingsDialog::TtsSettingsDialog(const TtsConfig &initial, TtsManager *tts_mgr, QWidget *parent)
+    : QDialog(parent), initial_config_(initial), tts_mgr_(tts_mgr)
 {
     setWindowTitle("弹幕语音播报 (TTS) 设置与多通道分流");
     setMinimumWidth(560);
@@ -132,7 +131,7 @@ void TtsSettingsDialog::setup_ui()
     auto *obs_row = new QHBoxLayout();
     chk_obs_ = new QCheckBox("启用 OBS 混音推流源 (独立推子，观众听到)");
     obs_status_label_ = new QLabel();
-    bool has_active = ObsAudioSourceRegistry::instance().has_active_sources();
+    bool has_active = tts_mgr_ && tts_mgr_->has_active_obs_source();
     if (has_active) {
         obs_status_label_->setText("<font color='green'>● OBS 源已在当前场景就绪</font>");
     } else {
@@ -156,57 +155,32 @@ void TtsSettingsDialog::setup_ui()
     matrix_layout->addWidget(new QLabel("<b>本机设备播放 (主播)</b>"), 0, 1);
     matrix_layout->addWidget(new QLabel("<b>OBS 推流输出 (观众)</b>"), 0, 2);
 
-    // 1. 普通弹幕
-    matrix_layout->addWidget(new QLabel("普通弹幕"), 1, 0);
-    chk_dev_danmaku_ = new QCheckBox("本机播放");
-    chk_obs_danmaku_ = new QCheckBox("OBS 推流");
-    matrix_layout->addWidget(chk_dev_danmaku_, 1, 1);
-    matrix_layout->addWidget(chk_obs_danmaku_, 1, 2);
+    static const char *const row_labels[6] = {
+        "普通弹幕", "礼物送礼", "SC 醒目留言", "大航海上舰/开通", "进房欢迎", "点赞感谢"
+    };
+    for (int i = 0; i < 6; ++i) {
+        QWidget *label_widget = nullptr;
+        if (i == 4) {
+            auto *entry_row = new QWidget();
+            auto *entry_layout = new QHBoxLayout(entry_row);
+            entry_layout->setContentsMargins(0, 0, 0, 0);
+            entry_layout->addWidget(new QLabel(row_labels[i]));
+            entry_filter_combo_ = new QComboBox();
+            entry_filter_combo_->addItem("全部观众", 0);
+            entry_filter_combo_->addItem("仅佩戴粉丝勋章", 1);
+            entry_filter_combo_->addItem("仅大航海(舰长等)", 2);
+            entry_layout->addWidget(entry_filter_combo_);
+            label_widget = entry_row;
+        } else {
+            label_widget = new QLabel(row_labels[i]);
+        }
+        matrix_layout->addWidget(label_widget, i + 1, 0);
 
-    // 2. 礼物送礼
-    matrix_layout->addWidget(new QLabel("礼物送礼"), 2, 0);
-    chk_dev_gift_ = new QCheckBox("本机播放");
-    chk_obs_gift_ = new QCheckBox("OBS 推流");
-    matrix_layout->addWidget(chk_dev_gift_, 2, 1);
-    matrix_layout->addWidget(chk_obs_gift_, 2, 2);
-
-    // 3. SC 醒目留言
-    matrix_layout->addWidget(new QLabel("SC 醒目留言"), 3, 0);
-    chk_dev_sc_ = new QCheckBox("本机播放");
-    chk_obs_sc_ = new QCheckBox("OBS 推流");
-    matrix_layout->addWidget(chk_dev_sc_, 3, 1);
-    matrix_layout->addWidget(chk_obs_sc_, 3, 2);
-
-    // 4. 大航海上舰
-    matrix_layout->addWidget(new QLabel("大航海上舰/开通"), 4, 0);
-    chk_dev_guard_ = new QCheckBox("本机播放");
-    chk_obs_guard_ = new QCheckBox("OBS 推流");
-    matrix_layout->addWidget(chk_dev_guard_, 4, 1);
-    matrix_layout->addWidget(chk_obs_guard_, 4, 2);
-
-    // 5. 进房欢迎 + 范围
-    auto *entry_label_box = new QHBoxLayout();
-    entry_label_box->addWidget(new QLabel("进房欢迎"));
-    entry_filter_combo_ = new QComboBox();
-    entry_filter_combo_->addItem("全部观众", 0);
-    entry_filter_combo_->addItem("仅佩戴粉丝勋章", 1);
-    entry_filter_combo_->addItem("仅大航海(舰长等)", 2);
-    entry_label_box->addWidget(entry_filter_combo_);
-    auto *entry_widget = new QWidget();
-    entry_widget->setLayout(entry_label_box);
-    matrix_layout->addWidget(entry_widget, 5, 0);
-
-    chk_dev_entry_ = new QCheckBox("本机播放");
-    chk_obs_entry_ = new QCheckBox("OBS 推流");
-    matrix_layout->addWidget(chk_dev_entry_, 5, 1);
-    matrix_layout->addWidget(chk_obs_entry_, 5, 2);
-
-    // 6. 点赞感谢
-    matrix_layout->addWidget(new QLabel("点赞感谢"), 6, 0);
-    chk_dev_like_ = new QCheckBox("本机播放");
-    chk_obs_like_ = new QCheckBox("OBS 推流");
-    matrix_layout->addWidget(chk_dev_like_, 6, 1);
-    matrix_layout->addWidget(chk_obs_like_, 6, 2);
+        dev_checks_.boxes[i] = new QCheckBox("本机播放");
+        obs_checks_.boxes[i] = new QCheckBox("OBS 推流");
+        matrix_layout->addWidget(dev_checks_.boxes[i], i + 1, 1);
+        matrix_layout->addWidget(obs_checks_.boxes[i], i + 1, 2);
+    }
 
     // 智能合并
     chk_merge_ = new QCheckBox("智能合并连续短弹幕/进房/点赞 (节省 Azure 额度与提升播报连贯度)");
@@ -218,20 +192,10 @@ void TtsSettingsDialog::setup_ui()
     connect(chk_device_, &QCheckBox::toggled, [this](bool on) {
         combo_device_->setEnabled(on);
         dev_vol_slider_->setEnabled(on);
-        chk_dev_danmaku_->setEnabled(on);
-        chk_dev_gift_->setEnabled(on);
-        chk_dev_sc_->setEnabled(on);
-        chk_dev_guard_->setEnabled(on);
-        chk_dev_entry_->setEnabled(on);
-        chk_dev_like_->setEnabled(on);
+        dev_checks_.set_enabled(on);
     });
     connect(chk_obs_, &QCheckBox::toggled, [this](bool on) {
-        chk_obs_danmaku_->setEnabled(on);
-        chk_obs_gift_->setEnabled(on);
-        chk_obs_sc_->setEnabled(on);
-        chk_obs_guard_->setEnabled(on);
-        chk_obs_entry_->setEnabled(on);
-        chk_obs_like_->setEnabled(on);
+        obs_checks_.set_enabled(on);
     });
 
     // 4. 操作与测试按钮
@@ -247,7 +211,7 @@ void TtsSettingsDialog::setup_ui()
 
     auto *btn_box = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     connect(btn_box, &QDialogButtonBox::accepted, this, &TtsSettingsDialog::on_save);
-    connect(btn_box, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(btn_box, &QDialogButtonBox::rejected, this, &TtsSettingsDialog::reject);
     main_layout->addWidget(btn_box);
 }
 
@@ -277,164 +241,125 @@ void TtsSettingsDialog::refresh_audio_devices()
 
 void TtsSettingsDialog::load_values()
 {
-    if (!cfg_) return;
+    key_edit_->setText(initial_config_.key);
 
-    key_edit_->setText(QString::fromStdString(cfg_->tts.key));
-
-    int reg_idx = region_combo_->findText(QString::fromStdString(cfg_->tts.region));
+    int reg_idx = region_combo_->findText(initial_config_.region);
     if (reg_idx >= 0) region_combo_->setCurrentIndex(reg_idx);
-    else region_combo_->setEditText(QString::fromStdString(cfg_->tts.region));
+    else region_combo_->setEditText(initial_config_.region);
 
-    int voice_idx = voice_combo_->findData(QString::fromStdString(cfg_->tts.voice));
+    int voice_idx = voice_combo_->findData(initial_config_.voice);
     if (voice_idx >= 0) voice_combo_->setCurrentIndex(voice_idx);
 
-    int cur_rate = cfg_->tts.rate.empty() ? 0 : std::atoi(cfg_->tts.rate.c_str());
+    QString rate_text = initial_config_.rate;
+    rate_text.remove('%');
+    int cur_rate = rate_text.toInt();
     rate_slider_->setValue(cur_rate);
     rate_val_label_->setText(QString("%1%").arg(cur_rate >= 0 ? QString("+%1").arg(cur_rate) : QString::number(cur_rate)));
 
-    vol_slider_->setValue(cfg_->tts.volume);
-    vol_val_label_->setText(QString("%1%").arg(cfg_->tts.volume));
+    vol_slider_->setValue(initial_config_.volume);
+    vol_val_label_->setText(QString("%1%").arg(initial_config_.volume));
 
     // 通道状态
-    chk_device_->setChecked(cfg_->tts.device_enabled);
+    chk_device_->setChecked(initial_config_.device_enabled);
     refresh_audio_devices();
-    int dev_idx = combo_device_->findData(QString::fromStdString(cfg_->tts.audio_device_id));
+    int dev_idx = combo_device_->findData(initial_config_.audio_device_id);
     if (dev_idx >= 0) combo_device_->setCurrentIndex(dev_idx);
-    combo_device_->setEnabled(cfg_->tts.device_enabled);
+    combo_device_->setEnabled(initial_config_.device_enabled);
 
-    dev_vol_slider_->setValue(cfg_->tts.device_volume);
-    dev_vol_val_label_->setText(QString("%1%").arg(cfg_->tts.device_volume));
-    dev_vol_slider_->setEnabled(cfg_->tts.device_enabled);
+    dev_vol_slider_->setValue(initial_config_.device_volume);
+    dev_vol_val_label_->setText(QString("%1%").arg(initial_config_.device_volume));
+    dev_vol_slider_->setEnabled(initial_config_.device_enabled);
 
-    chk_obs_->setChecked(cfg_->tts.obs_enabled);
+    chk_obs_->setChecked(initial_config_.obs_enabled);
 
-    // 路由矩阵 - 本机
-    chk_dev_danmaku_->setChecked(cfg_->tts.to_device.danmaku);
-    chk_dev_gift_->setChecked(cfg_->tts.to_device.gift);
-    chk_dev_sc_->setChecked(cfg_->tts.to_device.sc);
-    chk_dev_guard_->setChecked(cfg_->tts.to_device.guard);
-    chk_dev_entry_->setChecked(cfg_->tts.to_device.entry);
-    chk_dev_like_->setChecked(cfg_->tts.to_device.like);
+    dev_checks_.set(initial_config_.to_device);
+    obs_checks_.set(initial_config_.to_obs);
 
-    // 路由矩阵 - OBS
-    chk_obs_danmaku_->setChecked(cfg_->tts.to_obs.danmaku);
-    chk_obs_gift_->setChecked(cfg_->tts.to_obs.gift);
-    chk_obs_sc_->setChecked(cfg_->tts.to_obs.sc);
-    chk_obs_guard_->setChecked(cfg_->tts.to_obs.guard);
-    chk_obs_entry_->setChecked(cfg_->tts.to_obs.entry);
-    chk_obs_like_->setChecked(cfg_->tts.to_obs.like);
-
-    entry_filter_combo_->setCurrentIndex(std::clamp(cfg_->tts.entry_filter, 0, 2));
-    chk_merge_->setChecked(cfg_->tts.merge_enabled);
+    entry_filter_combo_->setCurrentIndex(
+        std::clamp(static_cast<int>(initial_config_.entry_filter), 0, 2));
+    chk_merge_->setChecked(initial_config_.merge_enabled);
 
     // 触发联动状态
     combo_device_->setEnabled(chk_device_->isChecked());
-    chk_dev_danmaku_->setEnabled(chk_device_->isChecked());
-    chk_dev_gift_->setEnabled(chk_device_->isChecked());
-    chk_dev_sc_->setEnabled(chk_device_->isChecked());
-    chk_dev_guard_->setEnabled(chk_device_->isChecked());
-    chk_dev_entry_->setEnabled(chk_device_->isChecked());
-    chk_dev_like_->setEnabled(chk_device_->isChecked());
+    dev_checks_.set_enabled(chk_device_->isChecked());
+    obs_checks_.set_enabled(chk_obs_->isChecked());
+}
 
-    chk_obs_danmaku_->setEnabled(chk_obs_->isChecked());
-    chk_obs_gift_->setEnabled(chk_obs_->isChecked());
-    chk_obs_sc_->setEnabled(chk_obs_->isChecked());
-    chk_obs_guard_->setEnabled(chk_obs_->isChecked());
-    chk_obs_entry_->setEnabled(chk_obs_->isChecked());
-    chk_obs_like_->setEnabled(chk_obs_->isChecked());
+TtsConfig TtsSettingsDialog::build_config() const
+{
+    TtsConfig c = initial_config_;
+    c.key = key_edit_->text().trimmed();
+    c.region = region_combo_->currentText().trimmed();
+    c.voice = voice_combo_->currentData().toString();
+    int r = rate_slider_->value();
+    c.rate = QString("%1%").arg(r >= 0 ? QString("+%1").arg(r) : QString::number(r));
+    c.volume = vol_slider_->value();
+
+    c.device_enabled = chk_device_->isChecked();
+    c.audio_device_id = combo_device_->currentData().toString();
+    c.device_volume = dev_vol_slider_->value();
+    c.to_device = dev_checks_.rules();
+
+    c.obs_enabled = chk_obs_->isChecked();
+    c.to_obs = obs_checks_.rules();
+
+    c.entry_filter = static_cast<TtsEntryFilter>(entry_filter_combo_->currentData().toInt());
+    c.merge_enabled = chk_merge_->isChecked();
+    return c;
 }
 
 void TtsSettingsDialog::on_save()
 {
-    if (!cfg_) {
-        accept();
-        return;
-    }
-
-    cfg_->tts.key = key_edit_->text().trimmed().toStdString();
-    cfg_->tts.region = region_combo_->currentText().trimmed().toStdString();
-    cfg_->tts.voice = voice_combo_->currentData().toString().toStdString();
-    int r = rate_slider_->value();
-    cfg_->tts.rate = QString("%1%").arg(r >= 0 ? QString("+%1").arg(r) : QString::number(r)).toStdString();
-    cfg_->tts.volume = vol_slider_->value();
-
-    cfg_->tts.device_enabled = chk_device_->isChecked();
-    cfg_->tts.audio_device_id = combo_device_->currentData().toString().toStdString();
-    cfg_->tts.device_volume = dev_vol_slider_->value();
-    cfg_->tts.to_device.danmaku = chk_dev_danmaku_->isChecked();
-    cfg_->tts.to_device.gift = chk_dev_gift_->isChecked();
-    cfg_->tts.to_device.sc = chk_dev_sc_->isChecked();
-    cfg_->tts.to_device.guard = chk_dev_guard_->isChecked();
-    cfg_->tts.to_device.entry = chk_dev_entry_->isChecked();
-    cfg_->tts.to_device.like = chk_dev_like_->isChecked();
-
-    cfg_->tts.obs_enabled = chk_obs_->isChecked();
-    cfg_->tts.to_obs.danmaku = chk_obs_danmaku_->isChecked();
-    cfg_->tts.to_obs.gift = chk_obs_gift_->isChecked();
-    cfg_->tts.to_obs.sc = chk_obs_sc_->isChecked();
-    cfg_->tts.to_obs.guard = chk_obs_guard_->isChecked();
-    cfg_->tts.to_obs.entry = chk_obs_entry_->isChecked();
-    cfg_->tts.to_obs.like = chk_obs_like_->isChecked();
-
-    cfg_->tts.entry_filter = entry_filter_combo_->currentData().toInt();
-    cfg_->tts.merge_enabled = chk_merge_->isChecked();
-    cfg_->save();
-
-    if (tts_mgr_) {
-        TtsConfig c;
-        c.enabled = cfg_->tts.enabled;
-        c.key = QString::fromStdString(cfg_->tts.key);
-        c.region = QString::fromStdString(cfg_->tts.region);
-        c.voice = QString::fromStdString(cfg_->tts.voice);
-        c.rate = QString::fromStdString(cfg_->tts.rate);
-        c.pitch = QString::fromStdString(cfg_->tts.pitch);
-        c.volume = cfg_->tts.volume;
-
-        c.device_enabled = cfg_->tts.device_enabled;
-        c.audio_device_id = QString::fromStdString(cfg_->tts.audio_device_id);
-        c.device_volume = cfg_->tts.device_volume;
-        c.to_device.danmaku = cfg_->tts.to_device.danmaku;
-        c.to_device.gift = cfg_->tts.to_device.gift;
-        c.to_device.sc = cfg_->tts.to_device.sc;
-        c.to_device.guard = cfg_->tts.to_device.guard;
-        c.to_device.entry = cfg_->tts.to_device.entry;
-        c.to_device.like = cfg_->tts.to_device.like;
-
-        c.obs_enabled = cfg_->tts.obs_enabled;
-        c.to_obs.danmaku = cfg_->tts.to_obs.danmaku;
-        c.to_obs.gift = cfg_->tts.to_obs.gift;
-        c.to_obs.sc = cfg_->tts.to_obs.sc;
-        c.to_obs.guard = cfg_->tts.to_obs.guard;
-        c.to_obs.entry = cfg_->tts.to_obs.entry;
-        c.to_obs.like = cfg_->tts.to_obs.like;
-
-        c.entry_filter = static_cast<TtsEntryFilter>(cfg_->tts.entry_filter);
-        c.merge_enabled = cfg_->tts.merge_enabled;
-        tts_mgr_->update_config(c);
-    }
-
+    result_config_ = build_config();
     accept();
+}
+
+void TtsSettingsDialog::reject()
+{
+    // 试听会临时替换运行时配置；取消/关闭时必须整体回滚。
+    if (tts_mgr_) {
+        tts_mgr_->update_config(initial_config_);
+    }
+    QDialog::reject();
 }
 
 void TtsSettingsDialog::on_test_speak()
 {
     if (!tts_mgr_) return;
 
-    TtsConfig temp_cfg;
-    temp_cfg.enabled = true;
-    temp_cfg.key = key_edit_->text().trimmed();
-    temp_cfg.region = region_combo_->currentText().trimmed();
-    temp_cfg.voice = voice_combo_->currentData().toString();
-    int r = rate_slider_->value();
-    temp_cfg.rate = QString("%1%").arg(r >= 0 ? QString("+%1").arg(r) : QString::number(r));
-    temp_cfg.volume = vol_slider_->value();
-    temp_cfg.device_enabled = chk_device_->isChecked();
-    temp_cfg.audio_device_id = combo_device_->currentData().toString();
-    temp_cfg.device_volume = dev_vol_slider_->value();
-    temp_cfg.obs_enabled = chk_obs_->isChecked();
-
-    tts_mgr_->update_config(temp_cfg);
+    TtsConfig preview = build_config();
+    preview.enabled = true; // 试听需要绕过 TTS 总开关
+    tts_mgr_->update_config(preview);
     tts_mgr_->test_speak("感谢关注哔哩哔哩直播间，祝主播开播大吉！");
+}
+
+TtsRoutingRules TtsSettingsDialog::RoutingCheckBoxGroup::rules() const
+{
+    return {
+        boxes[0]->isChecked(), // 普通弹幕
+        boxes[1]->isChecked(), // 礼物
+        boxes[2]->isChecked(), // SC
+        boxes[3]->isChecked(), // 上舰
+        boxes[4]->isChecked(), // 进房
+        boxes[5]->isChecked(), // 点赞
+    };
+}
+
+void TtsSettingsDialog::RoutingCheckBoxGroup::set(const TtsRoutingRules &rules)
+{
+    boxes[0]->setChecked(rules.danmaku);
+    boxes[1]->setChecked(rules.gift);
+    boxes[2]->setChecked(rules.sc);
+    boxes[3]->setChecked(rules.guard);
+    boxes[4]->setChecked(rules.entry);
+    boxes[5]->setChecked(rules.like);
+}
+
+void TtsSettingsDialog::RoutingCheckBoxGroup::set_enabled(bool enabled)
+{
+    for (auto *box : boxes) {
+        box->setEnabled(enabled);
+    }
 }
 
 void TtsSettingsDialog::on_clear_queue()
