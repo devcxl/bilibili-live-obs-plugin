@@ -127,35 +127,7 @@ void BiliDock::set_tts_manager(TtsManager *tts)
     if (!tts_manager_) return;
 
     if (cfg_) {
-        TtsConfig c;
-        c.enabled = cfg_->tts.enabled;
-        c.key = QString::fromStdString(cfg_->tts.key);
-        c.region = QString::fromStdString(cfg_->tts.region);
-        c.voice = QString::fromStdString(cfg_->tts.voice);
-        c.rate = QString::fromStdString(cfg_->tts.rate);
-        c.pitch = QString::fromStdString(cfg_->tts.pitch);
-        c.volume = cfg_->tts.volume;
-        c.entry_filter = static_cast<TtsEntryFilter>(cfg_->tts.entry_filter);
-        c.merge_enabled = cfg_->tts.merge_enabled;
-
-        c.device_enabled = cfg_->tts.device_enabled;
-        c.audio_device_id = QString::fromStdString(cfg_->tts.audio_device_id);
-        c.device_volume = cfg_->tts.device_volume;
-        c.to_device.danmaku = cfg_->tts.to_device.danmaku;
-        c.to_device.gift = cfg_->tts.to_device.gift;
-        c.to_device.sc = cfg_->tts.to_device.sc;
-        c.to_device.guard = cfg_->tts.to_device.guard;
-        c.to_device.entry = cfg_->tts.to_device.entry;
-        c.to_device.like = cfg_->tts.to_device.like;
-
-        c.obs_enabled = cfg_->tts.obs_enabled;
-        c.to_obs.danmaku = cfg_->tts.to_obs.danmaku;
-        c.to_obs.gift = cfg_->tts.to_obs.gift;
-        c.to_obs.sc = cfg_->tts.to_obs.sc;
-        c.to_obs.guard = cfg_->tts.to_obs.guard;
-        c.to_obs.entry = cfg_->tts.to_obs.entry;
-        c.to_obs.like = cfg_->tts.to_obs.like;
-
+        const TtsConfig c = cfg_->tts_runtime_config();
         tts_manager_->update_config(c);
 
         if (tts_toggle_) {
@@ -1097,10 +1069,14 @@ void BiliDock::open_tts_settings()
 {
     if (!cfg_ || !tts_manager_) return;
 
-    TtsSettingsDialog dlg(cfg_, tts_manager_, this);
+    TtsSettingsDialog dlg(tts_manager_->config(), tts_manager_, this);
     if (dlg.exec() == QDialog::Accepted) {
+        const TtsConfig c = dlg.result_config();
+        cfg_->apply_runtime_tts_config(c);
+        cfg_->save();
+        tts_manager_->update_config(c);
         if (tts_toggle_) {
-            tts_toggle_->setChecked(cfg_->tts.enabled);
+            tts_toggle_->setChecked(c.enabled);
         }
         status_bar_->setText("TTS 设置已保存");
     }

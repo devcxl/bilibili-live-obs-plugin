@@ -40,3 +40,5 @@ struct obs_source_info {
 
 inline void obs_register_source(struct obs_source_info *) {}
 inline void obs_source_output_audio(obs_source_t *, const struct obs_source_audio *) {}
+inline obs_source_t *obs_source_get_ref(obs_source_t *source) { return source; }
+inline void obs_source_release(obs_source_t *) {}

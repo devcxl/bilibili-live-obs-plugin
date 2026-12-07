@@ -44,6 +44,11 @@ bool TtsManager::is_busy() const
     return in_flight_ || sink_playing || obs_playing;
 }
 
+bool TtsManager::has_active_obs_source()
+{
+    return ObsAudioSourceRegistry::instance().has_active_sources();
+}
+
 void TtsManager::update_config(const TtsConfig &config)
 {
     config_ = config;
@@ -80,8 +85,8 @@ void TtsManager::stop_and_clear()
         obs_sink_->stop();
     }
     in_flight_ = false;
-    current_msg_channels_ = 0;
-    active_playback_channels_ = 0;
+    current_msg_channels_ = TtsOutputChannel::None;
+    active_playback_channels_ = TtsOutputChannel::None;
     queue_.clear();
     emit queue_size_changed(0);
     emit tts_state_changed(false);
@@ -91,10 +96,10 @@ void TtsManager::test_speak(const QString &text)
 {
     if (text.trimmed().isEmpty()) return;
 
-    uint32_t channels = config_.calculate_channels(TtsPriority::SuperChat);
-    if (channels == 0) {
+    TtsOutputChannel channels = config_.calculate_channels(TtsPriority::SuperChat);
+    if (channels == TtsOutputChannel::None) {
         // 若两路均未勾选，默认试听两路或开启的一路
-        channels = static_cast<uint32_t>(TtsOutputChannel::Both);
+        channels = TtsOutputChannel::Both;
     }
 
     TtsMessage msg;
@@ -111,8 +116,8 @@ void TtsManager::test_speak(const QString &text)
 void TtsManager::on_danmaku_received(const DanmakuMessage &msg)
 {
     if (!config_.enabled) return;
-    uint32_t channels = config_.calculate_channels(TtsPriority::Normal);
-    if (channels == 0) return;
+    TtsOutputChannel channels = config_.calculate_channels(TtsPriority::Normal);
+    if (channels == TtsOutputChannel::None) return;
 
     QString cleaned = TtsCleaner::clean_danmaku(
         QString::fromStdString(msg.username),
@@ -134,8 +139,8 @@ void TtsManager::on_danmaku_received(const DanmakuMessage &msg)
 void TtsManager::on_gift_received(const GiftMessage &msg)
 {
     if (!config_.enabled) return;
-    uint32_t channels = config_.calculate_channels(TtsPriority::Gift);
-    if (channels == 0) return;
+    TtsOutputChannel channels = config_.calculate_channels(TtsPriority::Gift);
+    if (channels == TtsOutputChannel::None) return;
 
     QString formatted = TtsCleaner::format_gift(
         QString::fromStdString(msg.username),
@@ -160,8 +165,8 @@ void TtsManager::on_gift_received(const GiftMessage &msg)
 void TtsManager::on_super_chat_received(const SuperChatMessage &msg)
 {
     if (!config_.enabled) return;
-    uint32_t channels = config_.calculate_channels(TtsPriority::SuperChat);
-    if (channels == 0) return;
+    TtsOutputChannel channels = config_.calculate_channels(TtsPriority::SuperChat);
+    if (channels == TtsOutputChannel::None) return;
 
     QString formatted = TtsCleaner::format_super_chat(
         QString::fromStdString(msg.username),
@@ -184,8 +189,8 @@ void TtsManager::on_super_chat_received(const SuperChatMessage &msg)
 void TtsManager::on_guard_received(const GuardMessage &msg)
 {
     if (!config_.enabled) return;
-    uint32_t channels = config_.calculate_channels(TtsPriority::Guard);
-    if (channels == 0) return;
+    TtsOutputChannel channels = config_.calculate_channels(TtsPriority::Guard);
+    if (channels == TtsOutputChannel::None) return;
 
     QString formatted = TtsCleaner::format_guard(
         QString::fromStdString(msg.username),
@@ -212,8 +217,8 @@ void TtsManager::on_guard_received(const GuardMessage &msg)
 void TtsManager::on_like_received(const LikeMessage &msg)
 {
     if (!config_.enabled) return;
-    uint32_t channels = config_.calculate_channels(TtsPriority::Like);
-    if (channels == 0) return;
+    TtsOutputChannel channels = config_.calculate_channels(TtsPriority::Like);
+    if (channels == TtsOutputChannel::None) return;
 
     QString formatted = TtsCleaner::format_like(
         QString::fromStdString(msg.username),
@@ -238,8 +243,8 @@ void TtsManager::on_entry_received(const EntryMessage &msg)
         blog(LOG_INFO, "[TTS-Entry] 忽略进房: TTS 功能未开启");
         return;
     }
-    uint32_t channels = config_.calculate_channels(TtsPriority::Entry);
-    if (channels == 0) {
+    TtsOutputChannel channels = config_.calculate_channels(TtsPriority::Entry);
+    if (channels == TtsOutputChannel::None) {
         return;
     }
 
@@ -328,8 +333,8 @@ void TtsManager::process_queue()
             // 合并连续普通弹幕（最多 4 条，总长度 ≤ 100 字）
             std::vector<TtsMessage> batch;
             batch.push_back(first);
-            while (!queue_.empty() && queue_.front().priority == TtsPriority::Normal && batch.size() < 4) {
-                current_msg_channels_ |= queue_.front().target_channels;
+            while (!queue_.empty() && queue_.front().priority == TtsPriority::Normal &&
+                   queue_.front().target_channels == first.target_channels && batch.size() < 4) {
                 batch.push_back(queue_.front());
                 queue_.pop_front();
             }
@@ -338,8 +343,8 @@ void TtsManager::process_queue()
             // 合并连续进房消息（最多 3 条）
             std::vector<TtsMessage> batch;
             batch.push_back(first);
-            while (!queue_.empty() && queue_.front().priority == TtsPriority::Entry && batch.size() < 3) {
-                current_msg_channels_ |= queue_.front().target_channels;
+            while (!queue_.empty() && queue_.front().priority == TtsPriority::Entry &&
+                   queue_.front().target_channels == first.target_channels && batch.size() < 3) {
                 batch.push_back(queue_.front());
                 queue_.pop_front();
             }
@@ -348,8 +353,8 @@ void TtsManager::process_queue()
             // 合并连续点赞消息（最多 4 条）
             std::vector<TtsMessage> batch;
             batch.push_back(first);
-            while (!queue_.empty() && queue_.front().priority == TtsPriority::Like && batch.size() < 4) {
-                current_msg_channels_ |= queue_.front().target_channels;
+            while (!queue_.empty() && queue_.front().priority == TtsPriority::Like &&
+                   queue_.front().target_channels == first.target_channels && batch.size() < 4) {
                 batch.push_back(queue_.front());
                 queue_.pop_front();
             }
@@ -378,22 +383,22 @@ void TtsManager::on_backend_finished(bool success, const QByteArray &pcm_data, c
     in_flight_ = false;
 
     if (success && !pcm_data.isEmpty()) {
-        uint32_t to_play = current_msg_channels_;
-        if (to_play == 0) {
-            to_play = static_cast<uint32_t>(TtsOutputChannel::Both);
+        TtsOutputChannel to_play = current_msg_channels_;
+        if (to_play == TtsOutputChannel::None) {
+            to_play = TtsOutputChannel::Both;
         }
 
-        active_playback_channels_ = 0;
-        if ((to_play & static_cast<uint32_t>(TtsOutputChannel::Device)) && config_.device_enabled) {
-            active_playback_channels_ |= static_cast<uint32_t>(TtsOutputChannel::Device);
+        active_playback_channels_ = TtsOutputChannel::None;
+        if (has_channel(to_play, TtsOutputChannel::Device) && config_.device_enabled) {
+            active_playback_channels_ = active_playback_channels_ | TtsOutputChannel::Device;
             audio_sink_->play(pcm_data);
         }
-        if ((to_play & static_cast<uint32_t>(TtsOutputChannel::Obs)) && config_.obs_enabled) {
-            active_playback_channels_ |= static_cast<uint32_t>(TtsOutputChannel::Obs);
+        if (has_channel(to_play, TtsOutputChannel::Obs) && config_.obs_enabled) {
+            active_playback_channels_ = active_playback_channels_ | TtsOutputChannel::Obs;
             obs_sink_->play(pcm_data, config_.sample_rate());
         }
 
-        if (active_playback_channels_ == 0) {
+        if (active_playback_channels_ == TtsOutputChannel::None) {
             // 未激活任何通道，继续下一项
             process_queue();
         }
@@ -407,8 +412,8 @@ void TtsManager::on_backend_finished(bool success, const QByteArray &pcm_data, c
 
 void TtsManager::on_channel_playback_finished(TtsOutputChannel channel)
 {
-    active_playback_channels_ &= ~static_cast<uint32_t>(channel);
-    if (active_playback_channels_ == 0) {
+    active_playback_channels_ = active_playback_channels_ & ~channel;
+    if (active_playback_channels_ == TtsOutputChannel::None) {
         process_queue();
     }
 }

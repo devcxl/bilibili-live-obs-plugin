@@ -1,5 +1,6 @@
 #include "pcm-audio-sink.h"
 #include <obs-module.h>
+#include <QTimer>
 #include <algorithm>
 
 PcmAudioSink::PcmAudioSink(int sample_rate, QObject *parent)
@@ -46,6 +47,7 @@ void PcmAudioSink::setup_audio_sink()
 
     audio_sink_ = std::make_unique<QAudioSink>(target_device, format, this);
     audio_sink_->setVolume(volume_);
+    needs_recreate_ = false;
 
     connect(audio_sink_.get(), &QAudioSink::stateChanged, this, &PcmAudioSink::on_state_changed);
 }
@@ -83,10 +85,18 @@ void PcmAudioSink::play(const QByteArray &pcm_data)
         return;
     }
 
+    if (needs_recreate_) {
+        // 设备失效后必须重建 QAudioSink，才能重新解析默认设备
+        audio_sink_.reset();
+        needs_recreate_ = false;
+    }
+
     if (!audio_sink_) {
         setup_audio_sink();
         if (!audio_sink_) {
+            // 失败也必须闭环，否则 TtsManager 的 active channel 位不会清零
             emit error_occurred("音频输出设备初始化失败");
+            emit playback_finished();
             return;
         }
     }
@@ -127,7 +137,21 @@ void PcmAudioSink::on_state_changed(QAudio::State state)
         emit playback_finished();
     } else if (state == QAudio::StoppedState) {
         if (audio_sink_ && audio_sink_->error() != QAudio::NoError) {
-            blog(LOG_WARNING, "[TTS] QAudioSink 播放异常，代码: %d", static_cast<int>(audio_sink_->error()));
+            blog(LOG_WARNING, "[TTS] QAudioSink 播放异常，代码: %d，下次播放回退系统默认设备",
+                 static_cast<int>(audio_sink_->error()));
+            const bool was_playing = buffer_ != nullptr;
+
+            // 清空失效设备，下次 play() 重建 QAudioSink 并使用系统默认设备
+            if (!device_id_.isEmpty()) {
+                device_id_.clear();
+            }
+            needs_recreate_ = true;
+            stop();
+
+            if (was_playing) {
+                // 延迟发出，避免在 QAudioSink::stateChanged 回调中销毁 sender
+                QTimer::singleShot(0, this, [this]() { emit playback_finished(); });
+            }
         }
     }
 }

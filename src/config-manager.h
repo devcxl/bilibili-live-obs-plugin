@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include "danmaku/open-live-client.h"
+#include "tts/tts-types.h"
 
 using json = nlohmann::json;
 
@@ -86,6 +87,14 @@ public:
 
     // 开放平台凭据快照：供异步请求按值捕获，避免回调读取可变的配置
     [[nodiscard]] danmaku::OpenLiveCredentials open_live_credentials() const;
+
+    // TtsConfigData ↔ TtsConfig 的唯一映射入口，避免 UI 层重复逐字段拷贝
+    [[nodiscard]] TtsConfig tts_runtime_config() const;
+    void apply_runtime_tts_config(const TtsConfig &config);
+
+    // 解析 tts JSON 段的路由字段，并兼容旧版 read_* 扁平字段。
+    // 单独暴露供 load() 与单元测试复用，确保测试覆盖真实迁移逻辑。
+    static void parse_tts_routing(const json &tts_json, TtsConfigData &tts);
 
     static std::string config_dir();
     static std::string config_path();
