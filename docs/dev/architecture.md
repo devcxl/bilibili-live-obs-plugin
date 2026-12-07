@@ -109,7 +109,7 @@ OBS_FRONTEND_EVENT_EXIT
 | `OpenLiveClient` | 调用方（UI 线程） | 由 `DanmakuWebSocket` 传入的 QNAM 异步发送 | 无 |
 | `AzureTtsBackend` | UI 线程 | QNAM 异步 + `readyRead` 流式收 PCM | 无 |
 | `QAudioSink`（通道 A） | UI 线程 | 系统音频回调 | 无 |
-| `ObsAudioSourceSink`（通道 B） | OBS 音频线程 + QTimer 泵送 | 环形/锁保护缓冲（见实现） | 有界 |
+| `ObsAudioSourceSink`（通道 B） | UI 线程 QTimer 每 20ms 泵送；源注册表用互斥锁保护 | 直接 `obs_source_output_audio()`，无环形缓冲 | 有界（单帧 20ms）；源在泵送期间持有 `obs_source_get_ref()` |
 | `ConfigManager` | UI 线程 | 文件 I/O | 小文件，可接受 |
 
 设计原则：

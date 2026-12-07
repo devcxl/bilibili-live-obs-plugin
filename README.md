@@ -28,6 +28,8 @@ sudo rm -rf /usr/share/obs/obs-plugins/bili-live-obs
 ```
 
 > 另：加密 salt 已变更，升级后需重新扫码登录。
+>
+> TTS 双通道：升级后若启用「OBS 混音推流源」，请关闭桌面音频捕获或本机通道，避免直播间重复出声（详见 `docs/user-guide.md` 6.4）。
 
 ### 从源码编译
 
