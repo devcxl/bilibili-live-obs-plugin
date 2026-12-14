@@ -48,6 +48,7 @@ cmake -B build -G Ninja -DBUILD_TESTING=OFF
 | 测试 | 覆盖内容 |
 |------|----------|
 | `test_open_live_client` | `start_app` / 心跳 / `end_app` 的请求结构（URL、header、body、签名）；响应解析的成功/错误/畸形分支 |
+| `test_auth_service` | `UserService::save_user_data` 对 B 站接口字段类型漂移的防御式解析（字符串型 `next_exp`、浮点 `money`、非数字字符串回退） |
 | `test_danmaku_ws_lifecycle` | 连接状态机（Closed/Connecting/Connected）、鉴权、心跳、手动关闭后不重连、析构安全 |
 | `test_danmaku_ws_failover` | 多集群 `wss_link` 轮换、单链接冷却、指数退避、`start_app` 7001 冷却、`end_app` 并发上限 |
 | `test_tts_audio_routing` | 路由矩阵默认值、全局通道开关、配置向后兼容（调用真实 `ConfigManager::parse_tts_routing`）、OBS 音频源注册表生命周期 |
