@@ -19,6 +19,37 @@ static std::string json_to_string(const json &v)
     return v.dump();
 }
 
+// B 站接口字段类型并不稳定（例如 nav 的 level_info.next_exp 实际返回字符串），
+// nlohmann::json::value<int> 跨类型会抛 type_error，统一做防御式转换。
+static int json_int_field(const json &obj, const char *key, int fallback = 0)
+{
+    if (!obj.is_object()) return fallback;
+    auto it = obj.find(key);
+    if (it == obj.end() || it->is_null()) return fallback;
+    if (it->is_number_integer()) return static_cast<int>(it->get<int64_t>());
+    if (it->is_number_unsigned()) return static_cast<int>(it->get<uint64_t>());
+    if (it->is_number_float()) return static_cast<int>(it->get<double>());
+    if (it->is_boolean()) return it->get<bool>() ? 1 : 0;
+    if (it->is_string()) {
+        try {
+            return static_cast<int>(std::stoll(it->get<std::string>()));
+        } catch (...) {
+            return fallback;
+        }
+    }
+    return fallback;
+}
+
+static std::string json_string_field(const json &obj, const char *key,
+                                     const std::string &fallback = "")
+{
+    if (!obj.is_object()) return fallback;
+    auto it = obj.find(key);
+    if (it == obj.end() || it->is_null()) return fallback;
+    if (it->is_string()) return it->get<std::string>();
+    return it->dump();
+}
+
 static std::string mask_string(const std::string &s, int head = 2, int tail = 2)
 {
     if (s.empty()) return "";
@@ -122,25 +153,27 @@ json UserService::save_user_data(const std::string &uid, const json &full_data,
 
     UserData u;
     u.uid = uid;
-    u.uname = full_data.value("uname", "未知用户");
-    u.face = full_data.value("face", "");
+    u.uname = json_string_field(full_data, "uname", "未知用户");
+    u.face = json_string_field(full_data, "face");
     u.cookie = cookie_str;
     u.roomId = room_id;
     u.csrf = csrf;
 
-    if (full_data.contains("level_info")) {
-        u.level = full_data["level_info"].value("current_level", 0);
-        u.current_exp = full_data["level_info"].value("current_exp", 0);
-        u.next_exp = full_data["level_info"].value("next_exp", 0);
+    if (full_data.contains("level_info") && full_data["level_info"].is_object()) {
+        const auto &level_info = full_data["level_info"];
+        u.level = json_int_field(level_info, "current_level", 0);
+        u.current_exp = json_int_field(level_info, "current_exp", 0);
+        u.next_exp = json_int_field(level_info, "next_exp", 0);
     }
-    u.money = full_data.value("money", 0);
-    if (full_data.contains("wallet")) {
-        u.bcoin = full_data["wallet"].value("bcoin_balance", 0);
+    u.money = json_int_field(full_data, "money", 0);
+    if (full_data.contains("wallet") && full_data["wallet"].is_object()) {
+        u.bcoin = json_int_field(full_data["wallet"], "bcoin_balance", 0);
     }
-    if (full_data.contains("stat")) {
-        u.following = full_data["stat"].value("following", 0);
-        u.follower = full_data["stat"].value("follower", 0);
-        u.dynamic_count = full_data["stat"].value("dynamic_count", 0);
+    if (full_data.contains("stat") && full_data["stat"].is_object()) {
+        const auto &stat = full_data["stat"];
+        u.following = json_int_field(stat, "following", 0);
+        u.follower = json_int_field(stat, "follower", 0);
+        u.dynamic_count = json_int_field(stat, "dynamic_count", 0);
     }
     u.last_title = old_data.last_title;
     u.last_area_id = old_data.last_area_id;
