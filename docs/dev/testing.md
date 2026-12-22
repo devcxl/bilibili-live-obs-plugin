@@ -49,8 +49,8 @@ cmake -B build -G Ninja -DBUILD_TESTING=OFF
 |------|----------|
 | `test_open_live_client` | `start_app` / 心跳 / `end_app` 的请求结构（URL、header、body、签名）；响应解析的成功/错误/畸形分支 |
 | `test_auth_service` | `UserService::save_user_data` 对 B 站接口字段类型漂移的防御式解析（字符串型 `next_exp`、浮点 `money`、非数字字符串回退） |
-| `test_danmaku_ws_lifecycle` | 连接状态机（Closed/Connecting/Connected）、鉴权、心跳、手动关闭后不重连、析构安全 |
-| `test_danmaku_ws_failover` | 多集群 `wss_link` 轮换、单链接冷却、指数退避、`start_app` 7001 冷却、`end_app` 并发上限 |
+| `test_danmaku_ws_lifecycle` | 连接状态机（Closed/Connecting/Connected）、鉴权、心跳、手动关闭后不重连、`start_app` 7001 冷却、析构安全 |
+| `test_danmaku_ws_failover` | 多集群 `wss_link` 轮换、单链接冷却、指数退避、显式鉴权拒绝、心跳独立性、握手超时 |
 | `test_tts_audio_routing` | 路由矩阵默认值、全局通道开关、配置向后兼容（调用真实 `ConfigManager::parse_tts_routing`）、OBS 音频源注册表生命周期 |
 
 ### 覆盖边界
@@ -69,9 +69,8 @@ cmake -B build -G Ninja -DBUILD_TESTING=OFF
 ```
 tests/
 ├── stubs/
-│   ├── obs.h                 # 最小 obs 日志/模块桩
-│   ├── obs-module.h
-│   └── util/platform.h
+│   ├── obs-module.h          # 最小 OBS 日志/源注册桩
+│   └── util/platform.h       # 平台兼容桩
 ├── support/
 │   ├── fake_network_access_manager.{h,cpp}  # 记录请求、返回预置响应
 │   ├── fake_network_reply.{h,cpp}           # 可控 finished/error/readyRead
@@ -84,7 +83,7 @@ tests/
 
 - `FakeNetworkAccessManager` 注入给 `DanmakuWebSocket::set_network_access_manager()`，可断言请求数量、URL、body、header。
 - `LocalWsServer` 模拟官方长连，可主动断开以触发重连路径。
-- `tests/stubs/obs.h` 只提供被测试代码引用到的符号，不追求完整 OBS API。
+- `tests/stubs/obs-module.h` 只提供被测试代码引用到的符号，不追求完整 OBS API。
 
 ## 5. 新增测试的步骤
 

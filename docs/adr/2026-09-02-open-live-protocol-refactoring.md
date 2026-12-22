@@ -3,6 +3,8 @@
 ## 状态
 已接受 (Accepted) — 2026-09-02
 
+> **2026-12 更新**：Web 端协议兼容路径与 `DanmakuConfigData::mode` 字段已移除，当前仅使用 Open Live 官方长连（见 [ADR-007](2026-10-13-danmaku-http-async-and-wss-failover.md)）。下文关于 Web 双模解析与 `mode` 的描述仅作历史背景。
+
 ## 背景与问题
 
 原先的 `DanmakuWebSocket` 实现存在以下架构与设计缺陷：

@@ -12,11 +12,11 @@
 本仓库是一个 **C++ 原生 OBS Studio 插件**（非 OBS 脚本、非外部服务），运行在 OBS 主进程内，提供：
 
 1. B站账号扫码登录与登录态缓存
-2. 直播标题/分区设置、开播/停播、RTMP 推流信息
+2. 直播标题/分区设置、开播/停播、OBS 推流服务自动配置
 3. 基于开放平台官方长连的实时弹幕展示
 4. 基于 Azure Speech 的弹幕语音播报（双通道音频）
 
-插件不代理推流：推流由 OBS 自身的串流模块完成，插件只负责向 B站申请开播并返回推流地址/推流码。
+插件不代理推流：推流由 OBS 自身的串流模块完成，插件负责向 B站申请开播，并将返回的推流地址/推流码写入 OBS 自定义推流服务（支持主/备用线路切换）。
 
 ## 2. 目录结构
 
@@ -139,18 +139,19 @@ BiliDock::on_login_clicked
 BiliDock::do_start_live
   → LiveService::start_live(title, area)
       → BilibiliApi::update_title / update_area（如需要）
-      → BilibiliApi::start_live(room_id, area_id)  # 返回 RTMP 地址与密钥
+      → BilibiliApi::start_live(room_id, area_id)  # 返回主/备用 RTMP 地址与密钥
   → 更新 SessionState::is_live
-  → 展示推流信息
+  → configure_obs_stream(主线路)                 # 写入 OBS 自定义推流服务并保存
+  → 自动启动 OBS 串流
   → start_danmaku()                              # 自动进入弹幕互动
 ```
 
-停播走 `LiveService::stop_live` → `BilibiliApi::stop_live`。OBS 自身的「停止串流」只触发 UI 状态同步，不会调用 B站停播接口。
+停播走 `LiveService::stop_live` → `BilibiliApi::stop_live`。面板停播会同时停止 OBS 串流并恢复开播前的 OBS 推流服务配置；OBS 自身的「停止串流」只触发 UI 状态同步，不会调用 B站停播接口。
 
 ### 6.3 弹幕接收（Open Live）
 
 ```
-DanmakuWebSocket::connect_to_room
+DanmakuWebSocket::connect_to_room()
   → snapshot_credentials()                    # App ID / AK / SK / Code
   → OpenLiveClient::post_start(nam, creds)    # 异步 POST /v2/app/start
   → parse_start_response                     # game_id, auth_body, wss_link[]
@@ -201,13 +202,14 @@ DanmakuWebSocket 信号
 
 ## 8. 测试架构
 
-测试独立于 OBS 运行时：`tests/stubs/` 提供 `obs.h` 等最小桩，`tests/support/` 提供假 QNAM/QNetworkReply 与本地 WebSocket 服务端。
+测试独立于 OBS 运行时：`tests/stubs/` 提供 `obs-module.h`、`util/platform.h` 等最小桩，`tests/support/` 提供假 QNAM/QNetworkReply 与本地 WebSocket 服务端。
 
 覆盖重点：
 
 - `test_open_live_client`：签名、请求体、响应解析
 - `test_danmaku_ws_lifecycle`：连接状态机、手动关闭语义
 - `test_danmaku_ws_failover`：集群链接切换、冷却与退避
+- `test_auth_service`：账户字段防御式解析
 - `test_tts_audio_routing`：路由矩阵与 OBS 音频源泵送
 
 运行方式见 [`testing.md`](testing.md)。

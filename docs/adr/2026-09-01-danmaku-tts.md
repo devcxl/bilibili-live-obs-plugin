@@ -46,11 +46,11 @@
 
 ---
 
-### 决定 3：独立消费者与单 Worker 异步调度机制
+### 决定 3：独立消费者与串行异步调度机制
 
 * **选择**：
-  * `TtsManager` 作为独立消费者监听 `DanmakuWebSocket` 的 `danmaku_received`、`gift_received`、`super_chat_received` 信号。
-  * 维护独立的 `TtsWorker`（或异步任务循环），文本清洗、SSML 构建、网络请求、音频流式播放均在异步任务中串行进行。
+  * `TtsManager` 作为独立消费者监听 `DanmakuWebSocket` 的 `danmaku_received`、`gift_received`、`super_chat_received` 等信号。
+  * 维护独立的有界队列与串行播放状态，通过 `QNetworkAccessManager` 异步合成、音频回调按序推进，不阻塞 UI 与弹幕主流程。
 * **理由**：
   * 彻底贯彻单一职责与故障隔离原则，TTS 失败或卡顿时，`DanmakuDisplay` 与推流主流程丝毫不受影响。
 
@@ -59,8 +59,8 @@
 ### 决定 4：有界优先级队列与弹幕智能合并策略
 
 * **选择**：
-  * 队列上限为 1000 条，已入队消息不静默丢弃。
-  * **优先级调度**：`SuperChat` (最高) > `Gift` > `Normal` > `Entry` (进房欢迎最低)。
+  * 队列上限为 1000 条，队满时优先淘汰最低优先级项，避免队列无界增长。
+  * **优先级调度**：`Guard` (最高) > `SuperChat` > `Gift` > `Normal` > `Entry` > `Like` (最低)。
   * **进房范围过滤**：支持按「全部观众」、「仅佩戴粉丝勋章」与「仅大航海（舰长/提督/总督）」三级范围过滤，防止高频进房打爆限流与积压队列。
   * **智能批量合并**：当队列中有积压的普通短弹幕或进房消息时，自动合并为复合句子发起单次 TTS 合成。
 * **理由**：
@@ -86,7 +86,7 @@ src/tts/
 ├── tts-types.h            # 数据结构定义（TtsConfig, TtsMessage, TtsPriority, TtsOutputChannel, TtsRoutingRules）
 ├── tts-cleaner.h/.cpp     # 弹幕清洗（敏感词/表情/URL过滤）与批量合并器
 ├── tts-backend.h          # ITtsBackend 纯虚接口
-├── azure-tts-backend.h/.cpp # Azure REST API 实现（SSML构建、HTTP流式接收、指标收集）
+├── azure-tts-backend.h/.cpp # Azure REST API 实现（SSML构建、HTTP流式接收）
 ├── pcm-audio-sink.h/.cpp  # 基于 QAudioSink 的物理声卡播放器（支持选择设备、Fallback、音量控制）
 ├── obs-audio-source.h/.cpp # OBS 原生音频源类型注册、实例追踪与 20ms 音频帧泵送器
 ├── tts-settings-dialog.h/.cpp # 独立的 TTS 设置与分流路由矩阵配置对话框
