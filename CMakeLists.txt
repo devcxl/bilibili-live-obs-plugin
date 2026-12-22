@@ -56,6 +56,11 @@ set(SOURCES
   src/bilibili-api.cpp
   src/auth-service.cpp
   src/bili-dock.cpp
+  src/bili-dock-ui.cpp
+  src/bili-dock-account.cpp
+  src/bili-dock-stream.cpp
+  src/obs-stream-service.cpp
+  src/danmaku-settings-dialog.cpp
   src/danmaku/danmaku-codec.cpp
   src/danmaku/danmaku-parser.cpp
   src/danmaku/open-live-client.cpp
@@ -74,6 +79,8 @@ set(HEADERS
   src/bilibili-api.h
   src/auth-service.h
   src/bili-dock.h
+  src/obs-stream-service.h
+  src/danmaku-settings-dialog.h
   src/danmaku/danmaku-packet.h
   src/danmaku/danmaku-codec.h
   src/danmaku/danmaku-parser.h

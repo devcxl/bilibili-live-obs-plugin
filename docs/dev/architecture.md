@@ -23,7 +23,12 @@
 ```
 src/
 ├── plugin-main.cpp            # OBS 模块入口、服务装配与生命周期
-├── bili-dock.{h,cpp}          # 停靠面板 UI，协调所有服务
+├── bili-dock.{h,cpp}          # 停靠面板骨架：服务接线、弹幕互动开关、设置入口
+├── bili-dock-ui.cpp           # 面板布局与控件装配
+├── bili-dock-account.cpp      # 扫码登录、账户展示与分区/标题事件
+├── bili-dock-stream.cpp       # 开播/停播、推流线路切换与 OBS 前端事件
+├── obs-stream-service.{h,cpp} # OBS 推流服务临时覆盖与恢复
+├── danmaku-settings-dialog.{h,cpp} # 开放平台弹幕设置对话框
 ├── danmaku-display.{h,cpp}    # 弹幕列表 QWidget（展示 + 连接状态按钮）
 ├── auth-service.{h,cpp}       # SessionState / UserService / LiveService / AuthService
 ├── bilibili-api.{h,cpp}       # B站 Web API（HTTP + 扫码登录 + 直播接口）
@@ -221,5 +226,5 @@ DanmakuWebSocket 信号
 | `BilibiliApi` 同步阻塞 | UI 线程调用期间最长阻塞 10s（仅登录/刷新/开播等显式操作路径） | 后续可迁移到 QNAM 或线程池，需评估改动面 |
 | 官方协议无公开稳定性承诺 | 7001 冷却语义、鉴权失败细节均未在官方文档证实 | 见 ADR-006 / ADR-007 的假设与回退策略 |
 | `end_app` 只能 best-effort | OBS 异常退出时服务端可能残留场次，需等待约 1 分钟 | 已在 UI 提示与退避中体现 |
-| UI 层较集中 | `bili-dock.cpp` 同时承担布局、事件编排与部分业务调用 | 新增功能优先下沉到服务层，避免继续膨胀 |
+| 停靠面板按职责分文件 | `bili-dock.cpp` 保留协调入口，布局/账户/推流实现分置于 `bili-dock-*.cpp` | 新增面板功能优先下沉到服务层或独立组件，避免单文件继续膨胀 |
 | 无 UI 自动化测试 | 现有测试聚焦协议、状态机与音频路由 | 见 `testing.md` 的覆盖边界说明 |

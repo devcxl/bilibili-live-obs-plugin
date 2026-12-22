@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+
 #include <QWidget>
 #include <QLabel>
 #include <QPushButton>
@@ -19,6 +21,8 @@
 #include "auth-service.h"
 #include "danmaku-display.h"
 #include "tts/tts-manager.h"
+
+class ObsStreamService;
 
 class BiliDock : public QWidget {
     Q_OBJECT
@@ -65,7 +69,6 @@ private:
     void load_partitions();
     bool do_refresh_account();   // 刷新当前用户信息，返回是否成功（自动/手动刷新共用）
     void update_user_display(const QJsonObject &data);
-    bool configure_obs_stream(const std::string &server, const std::string &key);
     void apply_pending_stream_route();
     void restore_obs_stream_service();
     void start_danmaku();
@@ -125,9 +128,8 @@ private:
     std::string backup_rtmp_code_;
     bool restoring_ = false;
     bool bili_live_started_ = false;
-    bool obs_service_overridden_ = false;
     bool restore_obs_service_pending_ = false;
     int active_stream_route_ = 0;
     int pending_stream_route_ = -1;
-    obs_service_t *previous_obs_service_ = nullptr;
+    std::unique_ptr<ObsStreamService> obs_stream_;
 };

@@ -82,7 +82,7 @@ sudo cp build/libbilibili-live-obs.so /usr/lib/obs-plugins/
 ├── CMakeLists.txt            # 构建系统
 ├── src/
 │   ├── plugin-main.cpp       # OBS 入口与服务装配
-│   ├── bili-dock.*           # 停靠面板 UI
+│   ├── bili-dock.*           # 停靠面板 UI（布局/账户/推流按文件拆分）
 │   ├── danmaku-display.*     # 弹幕展示组件
 │   ├── auth-service.*        # 登录/用户/直播服务
 │   ├── bilibili-api.*        # B站 Web API 客户端
