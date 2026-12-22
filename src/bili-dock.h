@@ -70,6 +70,7 @@ private:
     void restore_obs_stream_service();
     void start_danmaku();
     void stop_danmaku();
+    void connect_ws_to_tts();
 
     AuthService *auth_ = nullptr;
     LiveService *live_ = nullptr;
@@ -78,11 +79,9 @@ private:
 
     DanmakuWebSocket *danmaku_ws_ = nullptr;
     DanmakuDisplay *danmaku_display_ = nullptr;
-    QPushButton *btn_danmaku_settings_ = nullptr;
 
     TtsManager *tts_manager_ = nullptr;
     QCheckBox *tts_toggle_ = nullptr;
-    QPushButton *btn_tts_settings_ = nullptr;
 
     QTimer *poll_timer_;
     QString qrcode_key_;
@@ -104,7 +103,6 @@ private:
 
     QGroupBox *verify_group_;
     QLabel *verify_qr_;
-    QLabel *verify_hint_;
 
     QLineEdit *title_edit_;
     QComboBox *parent_combo_;

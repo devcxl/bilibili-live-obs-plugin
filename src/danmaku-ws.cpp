@@ -88,8 +88,6 @@ QNetworkAccessManager *DanmakuWebSocket::network_manager()
 
 bool DanmakuWebSocket::is_connected() const { return state_ == State::Connected; }
 
-int DanmakuWebSocket::popularity() const { return popularity_; }
-
 void DanmakuWebSocket::set_state(State state)
 {
     if (state_ == state) return;
@@ -101,17 +99,15 @@ void DanmakuWebSocket::set_state(State state)
     emit connection_state_changed(state_, popularity_);
 }
 
-void DanmakuWebSocket::connect_to_room(const std::string &room_id)
+void DanmakuWebSocket::connect_to_room()
 {
-    // 已连接或已在连接流程中：仅更新房间号，不打断现有连接
+    // 已连接或已在连接流程中：不打断现有连接
     if (state_ != State::Closed) {
-        if (!room_id.empty()) room_id_ = room_id;
         blog(LOG_INFO, "[danmaku-open] connect request ignored (state=%d)",
              static_cast<int>(state_));
         return;
     }
 
-    if (!room_id.empty()) room_id_ = room_id;
     session_active_ = true;      // 用户意图：保持弹幕互动开启
     auth_rejections_ = 0;        // 用户主动开启时给一次全新的鉴权重试预算
     start_connect_attempt();
@@ -154,8 +150,8 @@ void DanmakuWebSocket::start_connect_attempt()
         return;
     }
 
-    attempt_creds_ = snapshot_credentials();
-    if (!attempt_creds_.complete()) {
+    const danmaku::OpenLiveCredentials creds = snapshot_credentials();
+    if (!creds.complete()) {
         blog(LOG_WARNING,
              "[danmaku-open] start_app 参数不完整（请在设置中填写 App ID, AccessKey, Secret 与主播身份码），停止弹幕互动");
         session_active_ = false;
@@ -165,7 +161,7 @@ void DanmakuWebSocket::start_connect_attempt()
     }
 
     blog(LOG_INFO, "[danmaku-open] initiating Open Live official start_app");
-    QNetworkReply *reply = danmaku::OpenLiveClient::post_start(*network_manager(), attempt_creds_);
+    QNetworkReply *reply = danmaku::OpenLiveClient::post_start(*network_manager(), creds);
     start_reply_ = reply;
     if (!reply) {
         attempt_in_flight_ = false;
@@ -173,9 +169,9 @@ void DanmakuWebSocket::start_connect_attempt()
         return;
     }
     // 凭据按请求快照捕获：迟到的旧 start 成功时用它补发 end_app，
-    // 不会被后续尝试覆盖后的 attempt_creds_ 污染。
+    // 不会被后续尝试的凭据覆盖。
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, my_gen, creds = attempt_creds_]() {
+            [this, reply, my_gen, creds]() {
                 on_start_reply(reply, my_gen, creds);
             });
     abort_on_http_deadline(reply, HTTP_REQUEST_DEADLINE_MS);
@@ -276,7 +272,6 @@ void DanmakuWebSocket::disconnect_from_room()
     }
 
     popularity_ = 0;
-    room_id_.clear();
     seq_ = 1;
     reconnect_attempts_ = 0;
 

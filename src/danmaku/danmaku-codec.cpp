@@ -55,39 +55,30 @@ std::vector<RawPacket> DanmakuCodec::decode_packets(const QByteArray &buffer, in
 
         QByteArray body = buffer.mid(offset + HEADER_LENGTH, packet_len - HEADER_LENGTH);
 
-        if (op == static_cast<uint32_t>(OpCode::Message)) {
-            if (protover == static_cast<uint16_t>(ProtoVer::Zlib)) {
-                QByteArray decomp = decompress_zlib(body);
-                if (!decomp.isEmpty()) {
-                    auto sub_packets = decode_packets(decomp, depth + 1);
-                    packets.insert(packets.end(), sub_packets.begin(), sub_packets.end());
-                }
-            } else if (protover == static_cast<uint16_t>(ProtoVer::Brotli)) {
-                QByteArray decomp = decompress_brotli(body);
-                if (!decomp.isEmpty()) {
-                    auto sub_packets = decode_packets(decomp, depth + 1);
-                    packets.insert(packets.end(), sub_packets.begin(), sub_packets.end());
-                }
-            } else {
-                RawPacket pkt;
-                pkt.packet_length = packet_len;
-                pkt.header_length = header_len;
-                pkt.protover = protover;
-                pkt.op = op;
-                pkt.seq = seq;
-                pkt.body = body;
-                packets.push_back(pkt);
+        const bool is_compressed_message =
+            op == static_cast<uint32_t>(OpCode::Message) &&
+            (protover == static_cast<uint16_t>(ProtoVer::Zlib) ||
+             protover == static_cast<uint16_t>(ProtoVer::Brotli));
+        if (is_compressed_message) {
+            QByteArray decomp = protover == static_cast<uint16_t>(ProtoVer::Zlib)
+                                    ? decompress_zlib(body)
+                                    : decompress_brotli(body);
+            if (!decomp.isEmpty()) {
+                auto sub_packets = decode_packets(decomp, depth + 1);
+                packets.insert(packets.end(), sub_packets.begin(), sub_packets.end());
             }
-        } else {
-            RawPacket pkt;
-            pkt.packet_length = packet_len;
-            pkt.header_length = header_len;
-            pkt.protover = protover;
-            pkt.op = op;
-            pkt.seq = seq;
-            pkt.body = body;
-            packets.push_back(pkt);
+            offset += packet_len;
+            continue;
         }
+
+        RawPacket pkt;
+        pkt.packet_length = packet_len;
+        pkt.header_length = header_len;
+        pkt.protover = protover;
+        pkt.op = op;
+        pkt.seq = seq;
+        pkt.body = body;
+        packets.push_back(pkt);
 
         offset += packet_len;
     }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QWidget>
+#include <QColor>
 #include <QListWidget>
 #include <QLabel>
 #include <QPushButton>
@@ -34,6 +35,7 @@ signals:
     void disconnect_requested();  // 已连接状态下用户点击「关闭」
 
 private:
+    void add_item(const QString &text, const QColor &background = QColor());
     void trim_items();
     void apply_state_to_controls();
 

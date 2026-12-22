@@ -2,11 +2,7 @@
 
 #include <obs-module.h>
 
-#include <regex>
 #include <sstream>
-#include <iomanip>
-#include <algorithm>
-#include <ctime>
 
 // ── helpers ──
 
@@ -48,13 +44,6 @@ static std::string json_string_field(const json &obj, const char *key,
     if (it == obj.end() || it->is_null()) return fallback;
     if (it->is_string()) return it->get<std::string>();
     return it->dump();
-}
-
-static std::string mask_string(const std::string &s, int head = 2, int tail = 2)
-{
-    if (s.empty()) return "";
-    if ((int)s.size() <= head + tail) return std::string(s.size(), '*');
-    return s.substr(0, head) + "*****" + s.substr(s.size() - tail);
 }
 
 static std::string cookies_to_str(const std::unordered_map<std::string, std::string> &cookies)
@@ -284,20 +273,18 @@ json UserService::logout(const std::string &uid)
              server_logout_ok, res.code, res.msg.c_str());
     }
 
-    if (cfg_->users.erase(uid)) {
-        if (cfg_->current_uid == uid) {
-            cfg_->current_uid.clear();
-            state_->clear();
-            api_->update_cookies({});
-        }
-        cfg_->save();
-        json result = {{"code", 0}, {"server_logout", server_logout_ok}};
-        if (!server_logout_ok) {
-            result["msg"] = "本地已登出，但 B 站会话注销接口调用失败，SESSDATA 可能仍有效";
-        }
-        return result;
+    cfg_->users.erase(uid);
+    if (cfg_->current_uid == uid) {
+        cfg_->current_uid.clear();
+        state_->clear();
+        api_->update_cookies({});
     }
-    return json{{"code", -1}, {"msg", "账户不存在"}};
+    cfg_->save();
+    json result = {{"code", 0}, {"server_logout", server_logout_ok}};
+    if (!server_logout_ok) {
+        result["msg"] = "本地已登出，但 B 站会话注销接口调用失败，SESSDATA 可能仍有效";
+    }
+    return result;
 }
 
 // ── LiveService ──

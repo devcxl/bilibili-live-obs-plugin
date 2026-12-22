@@ -58,20 +58,9 @@ enum class TtsEntryFilter {
 };
 
 struct TtsMessage {
-    uint64_t id = 0;
     TtsPriority priority = TtsPriority::Normal;
     TtsOutputChannel target_channels = TtsOutputChannel::Both;
     QString text;
-    QString sender;
-    int64_t timestamp_ms = 0;
-
-    // 比较运算符：用于优先队列排序（SC > Gift > Normal；同优先级时间先者先播）
-    bool operator<(const TtsMessage &other) const {
-        if (priority != other.priority) {
-            return static_cast<int>(priority) < static_cast<int>(other.priority);
-        }
-        return timestamp_ms > other.timestamp_ms;
-    }
 };
 
 struct TtsConfig {

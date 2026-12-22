@@ -9,6 +9,11 @@
 #include <QAudioDevice>
 #include <algorithm>
 
+static QString format_rate(int rate)
+{
+    return QString("%1%").arg(rate >= 0 ? QString("+%1").arg(rate) : QString::number(rate));
+}
+
 TtsSettingsDialog::TtsSettingsDialog(const TtsConfig &initial, TtsManager *tts_mgr, QWidget *parent)
     : QDialog(parent), initial_config_(initial), tts_mgr_(tts_mgr)
 {
@@ -77,7 +82,7 @@ void TtsSettingsDialog::setup_ui()
     rate_val_label_ = new QLabel("0%");
     rate_val_label_->setFixedWidth(45);
     connect(rate_slider_, &QSlider::valueChanged, [this](int val) {
-        rate_val_label_->setText(QString("%1%").arg(val >= 0 ? QString("+%1").arg(val) : QString::number(val)));
+        rate_val_label_->setText(format_rate(val));
     });
     rate_layout->addWidget(rate_slider_);
     rate_layout->addWidget(rate_val_label_);
@@ -254,7 +259,7 @@ void TtsSettingsDialog::load_values()
     rate_text.remove('%');
     int cur_rate = rate_text.toInt();
     rate_slider_->setValue(cur_rate);
-    rate_val_label_->setText(QString("%1%").arg(cur_rate >= 0 ? QString("+%1").arg(cur_rate) : QString::number(cur_rate)));
+    rate_val_label_->setText(format_rate(cur_rate));
 
     vol_slider_->setValue(initial_config_.volume);
     vol_val_label_->setText(QString("%1%").arg(initial_config_.volume));
@@ -292,7 +297,7 @@ TtsConfig TtsSettingsDialog::build_config() const
     c.region = region_combo_->currentText().trimmed();
     c.voice = voice_combo_->currentData().toString();
     int r = rate_slider_->value();
-    c.rate = QString("%1%").arg(r >= 0 ? QString("+%1").arg(r) : QString::number(r));
+    c.rate = format_rate(r);
     c.volume = vol_slider_->value();
 
     c.device_enabled = chk_device_->isChecked();

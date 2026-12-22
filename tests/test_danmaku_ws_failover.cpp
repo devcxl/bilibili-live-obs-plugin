@@ -1,6 +1,5 @@
 #include <QtTest/QtTest>
 #include <QTemporaryDir>
-#include <QSignalSpy>
 #include <QTimer>
 #include <QPointer>
 
@@ -75,7 +74,7 @@ void TestDanmakuWsFailover::testClusterFailoverOnConnectionDrop()
     ws.set_config(cfg_.get());
     ws.set_network_access_manager(&fake_nam);
 
-    ws.connect_to_room("8888");
+    ws.connect_to_room();
 
     // Server A drops connection -> client switches cluster to server B on reconnect
     // With reconnect base delay 2000ms, it should connect to B within ~4-5s
@@ -129,7 +128,7 @@ void TestDanmakuWsFailover::testExplicitAuthRejectDoesNotRotateClusters()
     ws.set_config(cfg_.get());
     ws.set_network_access_manager(&fake_nam);
 
-    ws.connect_to_room("7777");
+    ws.connect_to_room();
 
     // Server A explicitly rejects auth
     // DanmakuWebSocket must release the game (call end_app) and NOT try server B
@@ -185,7 +184,7 @@ void TestDanmakuWsFailover::testProjectHeartbeatIndependence()
     QVERIFY(!open_heartbeat_timer->isActive());
     QVERIFY(!open_heartbeat_timer->isSingleShot());
 
-    ws.connect_to_room("8888");
+    ws.connect_to_room();
     QTRY_COMPARE_WITH_TIMEOUT(ws.state(), DanmakuWebSocket::State::Connected, 4000);
     QCOMPARE(serverA.connection_count(), 1);
 
@@ -257,7 +256,7 @@ void TestDanmakuWsFailover::testHandshakeTimeoutTriggersClusterFailover()
     ws.set_config(cfg_.get());
     ws.set_network_access_manager(&fake_nam);
 
-    ws.connect_to_room("6666");
+    ws.connect_to_room();
 
     // Server A 接受连接但不回 AuthReply；客户端已发出鉴权包
     QTRY_VERIFY_WITH_TIMEOUT(serverA.connection_count() >= 1, 4000);

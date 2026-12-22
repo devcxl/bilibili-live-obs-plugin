@@ -32,15 +32,6 @@ struct UserData {
     static UserData from_json(const json &j);
 };
 
-struct TtsRoutingRulesData {
-    bool danmaku = true;
-    bool gift = true;
-    bool sc = true;
-    bool guard = true;
-    bool entry = true;
-    bool like = false;
-};
-
 struct TtsConfigData {
     bool enabled = false;
     std::string key;
@@ -56,11 +47,11 @@ struct TtsConfigData {
     bool device_enabled = true;
     std::string audio_device_id;
     int device_volume = 80;
-    TtsRoutingRulesData to_device;
+    TtsRoutingRules to_device;
 
     // 通道 B：OBS 混音推流源
     bool obs_enabled = true;
-    TtsRoutingRulesData to_obs;
+    TtsRoutingRules to_obs;
 };
 
 struct DanmakuConfigData {

@@ -2,7 +2,6 @@
 
 #include <string>
 #include <unordered_map>
-#include <functional>
 #include <cstdint>
 #include <mutex>
 #include <nlohmann/json.hpp>
@@ -29,11 +28,6 @@ public:
         csrf_ = csrf;
     }
 
-    // 从当前 cookie 串中取指定键的值（不存在返回空串）
-    std::string cookie_value(const std::string &name) const;
-    // 登录用户 UID（cookie 中的 DedeUserID），未登录返回 0
-    int64_t cookie_uid() const;
-
     // Auth
     ApiResult get_passport_qrcode();
     ApiResult poll_passport_qrcode(const std::string &qrcode_key);
@@ -53,13 +47,8 @@ public:
     ApiResult start_live(const std::string &room_id, const std::string &area_id);
     ApiResult stop_live(const std::string &room_id);
 
-    // Misc
-    ApiResult get_server_time();
     // 注销 B 站会话（使 SESSDATA 服务端失效），需携带当前登录 cookie + csrf
     ApiResult logout_session();
-
-    bool get_wbi_keys(std::string &img_key, std::string &sub_key);
-    static std::string sign_wbi(json params, const std::string &img_key, const std::string &sub_key);
 
 private:
     // 线程安全：独立 curl 句柄，mutex 仅保护 cookie_str_ 与 csrf_ 读写
@@ -67,10 +56,8 @@ private:
     std::string cookie_str_;
     std::string csrf_;
 
-    static const std::string USER_AGENT;
     static const std::string APP_KEY;
     static const std::string APP_SEC;
-    static const int MIXIN_KEY_ENC_TAB[64];
 
     ApiResult do_get(const std::string &url, const json &params = nullptr);
     ApiResult do_post(const std::string &url, const json &data = nullptr, const json &params = nullptr);

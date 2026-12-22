@@ -51,7 +51,7 @@ void TestDanmakuWsLifecycle::testIncompleteCredentials()
     ws.set_network_access_manager(&fake_nam);
 
     QSignalSpy state_spy(&ws, &DanmakuWebSocket::connection_state_changed);
-    ws.connect_to_room("12345");
+    ws.connect_to_room();
 
     QCOMPARE(fake_nam.requests().size(), static_cast<size_t>(0));
     QCOMPARE(ws.state(), DanmakuWebSocket::State::Closed);
@@ -94,7 +94,7 @@ void TestDanmakuWsLifecycle::testSuccessfulConnectAndAuth()
     ws.set_network_access_manager(&fake_nam);
 
     QSignalSpy state_spy(&ws, &DanmakuWebSocket::connection_state_changed);
-    ws.connect_to_room("12345");
+    ws.connect_to_room();
 
     QTRY_COMPARE_WITH_TIMEOUT(ws.state(), DanmakuWebSocket::State::Connected, 3000);
     QVERIFY(ws.is_connected());
@@ -128,7 +128,7 @@ void TestDanmakuWsLifecycle::testStartAppError7001Cooldown()
     ws.set_config(cfg_.get());
     ws.set_network_access_manager(&fake_nam);
 
-    ws.connect_to_room("12345");
+    ws.connect_to_room();
 
     // After 7001, reconnect timer is started with 60000 ms
     QTimer *reconnect_timer = ws.findChild<QTimer *>("reconnect_timer");
@@ -164,7 +164,7 @@ void TestDanmakuWsLifecycle::testDisconnectWhileStartPendingSendsEndAppOnStaleSu
     ws.set_config(cfg_.get());
     ws.set_network_access_manager(&fake_nam);
 
-    ws.connect_to_room("12345");
+    ws.connect_to_room();
     QVERIFY(start_reply != nullptr);
 
     // User immediately closes interaction before start_app returned
@@ -234,7 +234,7 @@ void TestDanmakuWsLifecycle::testSessionSnapshotProtectsEndAppFromConfigMutation
     ws.set_config(cfg_.get());
     ws.set_network_access_manager(&fake_nam);
 
-    ws.connect_to_room("12345");
+    ws.connect_to_room();
 
     // Empty wss_link triggers release_open_project which calls post_end_app
     // Even if config is mutated right after:
@@ -264,7 +264,7 @@ void TestDanmakuWsLifecycle::testDestructorReturnsImmediatelyWithoutBlocking()
     auto ws = std::make_unique<DanmakuWebSocket>();
     ws->set_config(cfg_.get());
     ws->set_network_access_manager(&fake_nam);
-    ws->connect_to_room("12345");
+    ws->connect_to_room();
     QVERIFY(!fake_nam.requests().empty());
 
     QElapsedTimer timer;
@@ -296,7 +296,7 @@ void TestDanmakuWsLifecycle::testDestructorAbortsPendingStartWithoutCallbacks()
     auto ws = std::make_unique<DanmakuWebSocket>();
     ws->set_config(cfg_.get());
     ws->set_network_access_manager(&fake_nam);
-    ws->connect_to_room("12345");
+    ws->connect_to_room();
     QVERIFY(start_reply != nullptr);
 
     // 取消瞬间检查：start_app 的 finished 回调应已被 abort_reply 解绑。
@@ -354,7 +354,7 @@ void TestDanmakuWsLifecycle::testDestructorAbortsPendingEndWithoutCallbacks()
     auto ws = std::make_unique<DanmakuWebSocket>();
     ws->set_config(cfg_.get());
     ws->set_network_access_manager(&fake_nam);
-    ws->connect_to_room("12345");
+    ws->connect_to_room();
 
     // 空 wss_link → 立即释放场次并发起 end_app
     QTRY_VERIFY_WITH_TIMEOUT(end_reply != nullptr, 1000);

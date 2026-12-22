@@ -29,7 +29,7 @@ set(CMAKE_AUTOMOC ON)
 find_package(libobs REQUIRED)
 find_package(obs-frontend-api REQUIRED)
 
-# std::async（后台线程 HTTP）
+# 后台线程（登录轮询等）
 find_package(Threads REQUIRED)
 find_package(ZLIB REQUIRED)
 

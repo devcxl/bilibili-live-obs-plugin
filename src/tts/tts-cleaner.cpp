@@ -57,7 +57,7 @@ QString TtsCleaner::clean_emojis_and_symbols(const QString &input)
     return result.trimmed();
 }
 
-QString TtsCleaner::clean_danmaku(const QString &sender, const QString &message)
+QString TtsCleaner::clean_danmaku(const QString &message)
 {
     QString text = strip_urls(message);
     text = clean_emojis_and_symbols(text);
@@ -92,7 +92,7 @@ QString TtsCleaner::format_gift(const QString &sender, const QString &action,
     return result;
 }
 
-QString TtsCleaner::format_super_chat(const QString &sender, int price, const QString &message)
+QString TtsCleaner::format_super_chat(const QString &sender, const QString &message)
 {
     QString s = sender.trimmed();
     QString m = strip_urls(message);
@@ -122,7 +122,7 @@ QString TtsCleaner::format_guard(const QString &sender, int guard_level, int num
     return QString("恭喜%1荣登%2%3%4，感谢对主播的大力支持！").arg(s, g, QString::number(num), u);
 }
 
-QString TtsCleaner::format_like(const QString &sender, int64_t count)
+QString TtsCleaner::format_like(const QString &sender)
 {
     QString s = sender.trimmed();
     s = strip_urls(s);
@@ -131,7 +131,7 @@ QString TtsCleaner::format_like(const QString &sender, int64_t count)
     return QString("感谢%1的点赞").arg(s);
 }
 
-QString TtsCleaner::format_entry(const QString &sender, int guard_level, const QString &medal_name)
+QString TtsCleaner::format_entry(const QString &sender, int guard_level)
 {
     QString s = sender.trimmed();
     if (s.isEmpty()) return "";

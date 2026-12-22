@@ -3,7 +3,6 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
-#include <iostream>
 #include <sstream>
 #include <sys/stat.h>
 
@@ -156,12 +155,10 @@ TtsConfig ConfigManager::tts_runtime_config() const
     c.device_enabled = tts.device_enabled;
     c.audio_device_id = QString::fromStdString(tts.audio_device_id);
     c.device_volume = tts.device_volume;
-    c.to_device = {tts.to_device.danmaku, tts.to_device.gift, tts.to_device.sc,
-                   tts.to_device.guard, tts.to_device.entry, tts.to_device.like};
+    c.to_device = tts.to_device;
 
     c.obs_enabled = tts.obs_enabled;
-    c.to_obs = {tts.to_obs.danmaku, tts.to_obs.gift, tts.to_obs.sc,
-                tts.to_obs.guard, tts.to_obs.entry, tts.to_obs.like};
+    c.to_obs = tts.to_obs;
     return c;
 }
 
@@ -180,17 +177,15 @@ void ConfigManager::apply_runtime_tts_config(const TtsConfig &c)
     tts.device_enabled = c.device_enabled;
     tts.audio_device_id = c.audio_device_id.toStdString();
     tts.device_volume = c.device_volume;
-    tts.to_device = {c.to_device.danmaku, c.to_device.gift, c.to_device.sc,
-                     c.to_device.guard, c.to_device.entry, c.to_device.like};
+    tts.to_device = c.to_device;
 
     tts.obs_enabled = c.obs_enabled;
-    tts.to_obs = {c.to_obs.danmaku, c.to_obs.gift, c.to_obs.sc,
-                  c.to_obs.guard, c.to_obs.entry, c.to_obs.like};
+    tts.to_obs = c.to_obs;
 }
 
 void ConfigManager::parse_tts_routing(const json &tts_json, TtsConfigData &tts)
 {
-    const TtsRoutingRulesData legacy{
+    const TtsRoutingRules legacy{
         tts_json.value("read_danmaku", true),
         tts_json.value("read_gift", true),
         tts_json.value("read_sc", true),
@@ -199,7 +194,7 @@ void ConfigManager::parse_tts_routing(const json &tts_json, TtsConfigData &tts)
         tts_json.value("read_like", false),
     };
 
-    auto parse_rules = [](const json &node, TtsRoutingRulesData &out) {
+    auto parse_rules = [](const json &node, TtsRoutingRules &out) {
         out.danmaku = node.value("danmaku", true);
         out.gift = node.value("gift", true);
         out.sc = node.value("sc", true);
@@ -449,24 +444,15 @@ void ConfigManager::save()
     tj["device_enabled"] = tts.device_enabled;
     tj["audio_device_id"] = tts.audio_device_id;
     tj["device_volume"] = tts.device_volume;
-    json to_dev_j;
-    to_dev_j["danmaku"] = tts.to_device.danmaku;
-    to_dev_j["gift"] = tts.to_device.gift;
-    to_dev_j["sc"] = tts.to_device.sc;
-    to_dev_j["guard"] = tts.to_device.guard;
-    to_dev_j["entry"] = tts.to_device.entry;
-    to_dev_j["like"] = tts.to_device.like;
-    tj["to_device"] = to_dev_j;
+
+    auto rules_to_json = [](const TtsRoutingRules &r) {
+        return json{{"danmaku", r.danmaku}, {"gift", r.gift}, {"sc", r.sc},
+                    {"guard", r.guard}, {"entry", r.entry}, {"like", r.like}};
+    };
+    tj["to_device"] = rules_to_json(tts.to_device);
 
     tj["obs_enabled"] = tts.obs_enabled;
-    json to_obs_j;
-    to_obs_j["danmaku"] = tts.to_obs.danmaku;
-    to_obs_j["gift"] = tts.to_obs.gift;
-    to_obs_j["sc"] = tts.to_obs.sc;
-    to_obs_j["guard"] = tts.to_obs.guard;
-    to_obs_j["entry"] = tts.to_obs.entry;
-    to_obs_j["like"] = tts.to_obs.like;
-    tj["to_obs"] = to_obs_j;
+    tj["to_obs"] = rules_to_json(tts.to_obs);
 
     j["tts"] = tj;
 

@@ -2,12 +2,10 @@
 
 #include <obs-module.h>
 
-// B 站 WBI 签名（w_rid）与 appsign 协议强制要求 MD5，无法替换为更安全的算法。
+// appsign 协议强制要求 MD5，无法替换为更安全的算法。
 // 明确已知情 MD5 的密码学缺陷，此处抑制 OpenSSL 3.0 起的弃用警告。
 #define OPENSSL_SUPPRESS_DEPRECATED
 
-#include <algorithm>
-#include <cstring>
 #include <regex>
 #include <sstream>
 #include <iomanip>
@@ -19,17 +17,8 @@
     " AppleWebKit/537.36 (KHTML, like Gecko)" \
     " Chrome/120.0.0.0 Safari/537.36"
 
-const std::string BilibiliApi::USER_AGENT = BILI_USER_AGENT;
-
 const std::string BilibiliApi::APP_KEY = "aae92bc66f3edfab";
 const std::string BilibiliApi::APP_SEC = "af125a0d5279fd576c1b4418a3e8276d";
-
-const int BilibiliApi::MIXIN_KEY_ENC_TAB[64] = {
-    46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35,
-    27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13,
-    37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30,
-    4, 22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52
-};
 
 // ── helpers ──
 
@@ -75,33 +64,6 @@ void BilibiliApi::update_cookies(const std::unordered_map<std::string, std::stri
         if (!cookie_str_.empty()) cookie_str_ += "; ";
         cookie_str_ += k + "=" + v;
         if (k == "bili_jct") csrf_ = v;
-    }
-}
-
-std::string BilibiliApi::cookie_value(const std::string &name) const
-{
-    std::lock_guard<std::mutex> lock(api_mutex_);
-    std::string needle = name + "=";
-    size_t pos = 0;
-    while ((pos = cookie_str_.find(needle, pos)) != std::string::npos) {
-        // 必须是完整 cookie 名（前一个字符为起始或分隔符）
-        if (pos == 0 || cookie_str_[pos - 1] == ';' || cookie_str_[pos - 1] == ' ') {
-            size_t val_start = pos + needle.size();
-            size_t val_end = cookie_str_.find(';', val_start);
-            return cookie_str_.substr(val_start,
-                val_end == std::string::npos ? std::string::npos : val_end - val_start);
-        }
-        pos += needle.size();
-    }
-    return {};
-}
-
-int64_t BilibiliApi::cookie_uid() const
-{
-    try {
-        return std::stoll(cookie_value("DedeUserID"));
-    } catch (...) {
-        return 0;
     }
 }
 
@@ -220,8 +182,6 @@ ApiResult BilibiliApi::do_request(const std::string &method, const std::string &
         return res;
     }
 
-    long http_code = 0;
-    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
     curl_easy_cleanup(curl);
 
     try {
@@ -246,93 +206,6 @@ ApiResult BilibiliApi::do_get(const std::string &url, const json &params)
 ApiResult BilibiliApi::do_post(const std::string &url, const json &data, const json &params)
 {
     return do_request("POST", url, params, data);
-}
-
-// ── WBI signing ──
-
-bool BilibiliApi::get_wbi_keys(std::string &img_key, std::string &sub_key)
-{
-    std::string cookie_str;
-    {
-        std::lock_guard<std::mutex> lock(api_mutex_);
-        cookie_str = cookie_str_;
-    }
-
-    CURL *curl = curl_easy_init();
-    if (!curl) return false;
-
-    std::string body;
-    curl_easy_setopt(curl, CURLOPT_URL, "https://api.bilibili.com/x/web-interface/nav");
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_cb);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
-
-    struct curl_slist *h = nullptr;
-    h = curl_slist_append(h, "user-agent: " BILI_USER_AGENT);
-    h = curl_slist_append(h, "referer: https://www.bilibili.com/");
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, h);
-
-    // 携带当前登录态 Cookie
-    if (!cookie_str.empty()) {
-        curl_easy_setopt(curl, CURLOPT_COOKIE, cookie_str.c_str());
-    }
-
-    CURLcode cc = curl_easy_perform(curl);
-    curl_slist_free_all(h);
-    curl_easy_cleanup(curl);
-
-    if (cc != CURLE_OK) return false;
-
-    try {
-        auto j = json::parse(body);
-        // 未登录时 code=-101，但 wbi_img 数据仍然可用，不检查 code
-        if (!j.contains("data") || !j["data"].contains("wbi_img")) return false;
-        auto img_url = j["data"]["wbi_img"]["img_url"].get<std::string>();
-        auto sub_url = j["data"]["wbi_img"]["sub_url"].get<std::string>();
-        img_key = img_url.substr(img_url.rfind('/') + 1);
-        sub_key = sub_url.substr(sub_url.rfind('/') + 1);
-        img_key = img_key.substr(0, img_key.find('.'));
-        sub_key = sub_key.substr(0, sub_key.find('.'));
-        return true;
-    } catch (...) {
-        return false;
-    }
-}
-
-std::string BilibiliApi::sign_wbi(json params, const std::string &img_key, const std::string &sub_key)
-{
-    // mixin key
-    std::string mixin = img_key + sub_key;
-    std::string mixed;
-    for (int i = 0; i < 32 && i < 64; i++)
-        mixed += mixin[MIXIN_KEY_ENC_TAB[i] % mixin.size()];
-
-    // wts
-    params["wts"] = std::to_string(std::time(nullptr));
-
-    // sort keys
-    std::vector<std::string> keys;
-    for (auto it = params.begin(); it != params.end(); ++it)
-        keys.push_back(it.key());
-    std::sort(keys.begin(), keys.end());
-
-    std::string qs;
-    for (auto &k : keys) {
-        auto v = params[k].dump();
-        // strip quotes
-        if (v.size() >= 2 && v.front() == '"' && v.back() == '"')
-            v = v.substr(1, v.size() - 2);
-        // filter !'()*
-        std::string filtered;
-        for (char c : v)
-            if (c != '!' && c != '\'' && c != '(' && c != ')' && c != '*')
-                filtered += c;
-        if (!qs.empty()) qs += "&";
-        qs += k + "=" + url_encode(filtered);
-    }
-
-    params["w_rid"] = md5_hex(qs + mixed);
-    return qs + "&w_rid=" + params["w_rid"].get<std::string>();
 }
 
 // ── API methods ──
@@ -489,11 +362,6 @@ ApiResult BilibiliApi::stop_live(const std::string &room_id)
     return do_post("https://api.live.bilibili.com/room/v1/Room/stopLive",
                     json{{"room_id", room_id}, {"platform", "pc_link"},
                           {"csrf_token", csrf}, {"csrf", csrf}});
-}
-
-ApiResult BilibiliApi::get_server_time()
-{
-    return do_get("https://api.bilibili.com/x/report/click/now");
 }
 
 ApiResult BilibiliApi::logout_session()

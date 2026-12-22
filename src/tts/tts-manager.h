@@ -68,5 +68,4 @@ private:
     bool in_flight_ = false; // 是否有正在进行的网络合成请求
     TtsOutputChannel current_msg_channels_ = TtsOutputChannel::None;
     TtsOutputChannel active_playback_channels_ = TtsOutputChannel::None;
-    uint64_t next_id_ = 1;
 };

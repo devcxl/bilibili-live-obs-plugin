@@ -8,14 +8,10 @@
 #include <QNetworkRequest>
 #include <QImage>
 #include <QPixmap>
-#include <QBuffer>
-#include <QDebug>
 #include <QSplitter>
 #include <QDialog>
 #include <QFormLayout>
-#include <QSlider>
 #include <QDialogButtonBox>
-#include <QMessageBox>
 #include <QSpinBox>
 
 #include <obs-frontend-api.h>
@@ -105,20 +101,7 @@ void BiliDock::set_danmaku_ws(DanmakuWebSocket *ws)
                 this, &BiliDock::stop_danmaku);
     }
 
-    if (tts_manager_) {
-        connect(ws, &DanmakuWebSocket::danmaku_received,
-                tts_manager_, &TtsManager::on_danmaku_received);
-        connect(ws, &DanmakuWebSocket::gift_received,
-                tts_manager_, &TtsManager::on_gift_received);
-        connect(ws, &DanmakuWebSocket::super_chat_received,
-                tts_manager_, &TtsManager::on_super_chat_received);
-        connect(ws, &DanmakuWebSocket::guard_received,
-                tts_manager_, &TtsManager::on_guard_received);
-        connect(ws, &DanmakuWebSocket::like_received,
-                tts_manager_, &TtsManager::on_like_received);
-        connect(ws, &DanmakuWebSocket::entry_received,
-                tts_manager_, &TtsManager::on_entry_received);
-    }
+    connect_ws_to_tts();
 }
 
 void BiliDock::set_tts_manager(TtsManager *tts)
@@ -135,20 +118,25 @@ void BiliDock::set_tts_manager(TtsManager *tts)
         }
     }
 
-    if (danmaku_ws_) {
-        connect(danmaku_ws_, &DanmakuWebSocket::danmaku_received,
-                tts_manager_, &TtsManager::on_danmaku_received);
-        connect(danmaku_ws_, &DanmakuWebSocket::gift_received,
-                tts_manager_, &TtsManager::on_gift_received);
-        connect(danmaku_ws_, &DanmakuWebSocket::super_chat_received,
-                tts_manager_, &TtsManager::on_super_chat_received);
-        connect(danmaku_ws_, &DanmakuWebSocket::guard_received,
-                tts_manager_, &TtsManager::on_guard_received);
-        connect(danmaku_ws_, &DanmakuWebSocket::like_received,
-                tts_manager_, &TtsManager::on_like_received);
-        connect(danmaku_ws_, &DanmakuWebSocket::entry_received,
-                tts_manager_, &TtsManager::on_entry_received);
-    }
+    connect_ws_to_tts();
+}
+
+void BiliDock::connect_ws_to_tts()
+{
+    if (!danmaku_ws_ || !tts_manager_) return;
+
+    connect(danmaku_ws_, &DanmakuWebSocket::danmaku_received,
+            tts_manager_, &TtsManager::on_danmaku_received);
+    connect(danmaku_ws_, &DanmakuWebSocket::gift_received,
+            tts_manager_, &TtsManager::on_gift_received);
+    connect(danmaku_ws_, &DanmakuWebSocket::super_chat_received,
+            tts_manager_, &TtsManager::on_super_chat_received);
+    connect(danmaku_ws_, &DanmakuWebSocket::guard_received,
+            tts_manager_, &TtsManager::on_guard_received);
+    connect(danmaku_ws_, &DanmakuWebSocket::like_received,
+            tts_manager_, &TtsManager::on_like_received);
+    connect(danmaku_ws_, &DanmakuWebSocket::entry_received,
+            tts_manager_, &TtsManager::on_entry_received);
 }
 
 bool BiliDock::configure_obs_stream(const std::string &server, const std::string &key)
@@ -365,10 +353,10 @@ void BiliDock::init_ui()
     verify_qr_->setFixedSize(200, 200);
     verify_qr_->setStyleSheet("background:white;border:2px solid #F28B82;border-radius:8px");
     verify_layout->addWidget(verify_qr_, 0, Qt::AlignCenter);
-    verify_hint_ = new QLabel("请使用 B站 App 扫描完成人脸验证");
-    verify_hint_->setAlignment(Qt::AlignCenter);
-    verify_hint_->setStyleSheet("color:#FFB74D;font-size:12px");
-    verify_layout->addWidget(verify_hint_);
+    auto *verify_hint = new QLabel("请使用 B站 App 扫描完成人脸验证");
+    verify_hint->setAlignment(Qt::AlignCenter);
+    verify_hint->setStyleSheet("color:#FFB74D;font-size:12px");
+    verify_layout->addWidget(verify_hint);
     verify_group_->hide();
     upper_layout->addWidget(verify_group_);
 
@@ -453,24 +441,24 @@ void BiliDock::init_ui()
         }
     });
 
-    btn_tts_settings_ = new QPushButton("TTS设置");
-    btn_tts_settings_->setToolTip("配置 Azure TTS 密钥、音色与播报选项");
-    btn_tts_settings_->setStyleSheet("QPushButton { padding: 1px 5px; font-size: 11px; }");
-    connect(btn_tts_settings_, &QPushButton::clicked, this, &BiliDock::open_tts_settings);
+    auto *btn_tts_settings = new QPushButton("TTS设置");
+    btn_tts_settings->setToolTip("配置 Azure TTS 密钥、音色与播报选项");
+    btn_tts_settings->setStyleSheet("QPushButton { padding: 1px 5px; font-size: 11px; }");
+    connect(btn_tts_settings, &QPushButton::clicked, this, &BiliDock::open_tts_settings);
 
-    btn_danmaku_settings_ = new QPushButton("弹幕设置");
-    btn_danmaku_settings_->setToolTip("配置弹幕协议模式（Open Live 官方直连 / Web）与凭据");
-    btn_danmaku_settings_->setStyleSheet("QPushButton { padding: 1px 5px; font-size: 11px; }");
-    connect(btn_danmaku_settings_, &QPushButton::clicked, this, &BiliDock::open_danmaku_settings);
+    auto *btn_danmaku_settings = new QPushButton("弹幕设置");
+    btn_danmaku_settings->setToolTip("配置弹幕协议模式（Open Live 官方直连 / Web）与凭据");
+    btn_danmaku_settings->setStyleSheet("QPushButton { padding: 1px 5px; font-size: 11px; }");
+    connect(btn_danmaku_settings, &QPushButton::clicked, this, &BiliDock::open_danmaku_settings);
 
     auto *bottom_row = new QHBoxLayout();
     bottom_row->setContentsMargins(0, 0, 0, 0);
     bottom_row->addWidget(status_bar_);
     bottom_row->addStretch();
     bottom_row->addWidget(tts_toggle_);
-    bottom_row->addWidget(btn_tts_settings_);
+    bottom_row->addWidget(btn_tts_settings);
     bottom_row->addSpacing(6);
-    bottom_row->addWidget(btn_danmaku_settings_);
+    bottom_row->addWidget(btn_danmaku_settings);
     // 垂直分割：上方设置区固定高度 / 弹幕区可拖拽调整高度
     auto *splitter = new QSplitter(Qt::Vertical, this);
     splitter->addWidget(upper_);
@@ -804,7 +792,7 @@ void BiliDock::start_danmaku()
         return;
     }
 
-    danmaku_ws_->connect_to_room(room_id);
+    danmaku_ws_->connect_to_room();
 }
 
 // 手动关闭弹幕互动：断开连接、结束官方项目，且不再自动重连（面板保留可供翻阅）
@@ -1115,7 +1103,6 @@ void BiliDock::open_danmaku_settings()
     btn_toggle_sk->setFixedWidth(44);
     connect(btn_toggle_sk, &QPushButton::clicked, [sk_edit, btn_toggle_sk]() {
         bool is_pwd = (sk_edit->echoMode() == QLineEdit::Password);
-        key_mode_toggle:
         sk_edit->setEchoMode(is_pwd ? QLineEdit::Normal : QLineEdit::Password);
         btn_toggle_sk->setText(is_pwd ? "隐藏" : "显示");
     });

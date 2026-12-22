@@ -137,11 +137,10 @@ public:
     void set_network_access_manager(QNetworkAccessManager *manager);
 
     // 生命周期管理
-    void connect_to_room(const std::string &room_id = "");
+    void connect_to_room();
     void disconnect_from_room();
     [[nodiscard]] bool is_connected() const;
     [[nodiscard]] State state() const { return state_; }
-    [[nodiscard]] int popularity() const;
 
 signals:
     void danmaku_received(const DanmakuMessage &msg);
@@ -207,7 +206,6 @@ private:
     QNetworkReply *heartbeat_reply_ = nullptr;   // 在途项目心跳
     std::vector<PendingEndRequest> end_replies_; // 在途 end_app（可并发，数量有界）
 
-    std::string room_id_;
     std::string open_game_id_;
     std::string open_auth_body_;
 
@@ -222,8 +220,7 @@ private:
     // end_app 失败可能意味着服务端仍保留旧场次：在此之前不重新 start_app
     std::chrono::steady_clock::time_point end_cooldown_until_{};
 
-    // 官方 HTTP 的凭据快照：attempt_ 为本次尝试，session_ 为成功建立场次后固定
-    danmaku::OpenLiveCredentials attempt_creds_;
+    // 官方 HTTP 的凭据快照：成功建立场次后固定，供心跳与 end_app 复用
     danmaku::OpenLiveCredentials session_creds_;
 
     uint32_t seq_ = 1;

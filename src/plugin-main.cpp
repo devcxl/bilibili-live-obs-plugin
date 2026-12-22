@@ -1,7 +1,6 @@
 #include <obs-module.h>
 #include <obs-frontend-api.h>
 
-#include <QWidget>
 #include <QMainWindow>
 #include <QJsonDocument>
 #include <QJsonObject>

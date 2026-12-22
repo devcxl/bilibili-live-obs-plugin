@@ -139,9 +139,7 @@ void DanmakuDisplay::append_danmaku(const DanmakuMessage &msg)
         .arg(name_color.name(),
              QString::fromStdString(msg.username).toHtmlEscaped(),
              QString::fromStdString(msg.message).toHtmlEscaped());
-    auto *item = new QListWidgetItem(text);
-    list_widget_->insertItem(0, item);
-    trim_items();
+    add_item(text);
 }
 
 void DanmakuDisplay::append_gift(const GiftMessage &msg)
@@ -152,9 +150,7 @@ void DanmakuDisplay::append_gift(const GiftMessage &msg)
              QString::fromStdString(msg.gift_name).toHtmlEscaped())
         .arg(msg.num > 1 ? QString(" x%1").arg(msg.num) : "")
         .arg(msg.combo_num > 1 ? QString(" (连送%1)").arg(msg.combo_num) : "");
-    auto *item = new QListWidgetItem(text);
-    list_widget_->insertItem(0, item);
-    trim_items();
+    add_item(text);
 }
 
 void DanmakuDisplay::append_super_chat(const SuperChatMessage &msg)
@@ -164,10 +160,7 @@ void DanmakuDisplay::append_super_chat(const SuperChatMessage &msg)
         .arg(yuan, 0, 'f', 2)
         .arg(QString::fromStdString(msg.username).toHtmlEscaped(),
              QString::fromStdString(msg.message).toHtmlEscaped());
-    auto *item = new QListWidgetItem(text);
-    item->setBackground(QColor("#3d2e1a"));  // 深色背景
-    list_widget_->insertItem(0, item);
-    trim_items();
+    add_item(text, QColor("#3d2e1a"));  // 深色背景
 }
 
 void DanmakuDisplay::append_guard(const GuardMessage &msg)
@@ -181,10 +174,7 @@ void DanmakuDisplay::append_guard(const GuardMessage &msg)
              guard_title,
              QString::number(msg.guard_num),
              QString::fromStdString(msg.guard_unit));
-    auto *item = new QListWidgetItem(text);
-    item->setBackground(QColor("#4A2328"));
-    list_widget_->insertItem(0, item);
-    trim_items();
+    add_item(text, QColor("#4A2328"));
 }
 
 void DanmakuDisplay::append_like(const LikeMessage &msg)
@@ -192,7 +182,13 @@ void DanmakuDisplay::append_like(const LikeMessage &msg)
     QString text = QString("<span style=\"color:#F48FB1;\">[点赞] %1 为主播点赞了 (x%2)</span>")
         .arg(QString::fromStdString(msg.username).toHtmlEscaped(),
              QString::number(msg.like_count));
+    add_item(text);
+}
+
+void DanmakuDisplay::add_item(const QString &text, const QColor &background)
+{
     auto *item = new QListWidgetItem(text);
+    if (background.isValid()) item->setBackground(background);
     list_widget_->insertItem(0, item);
     trim_items();
 }

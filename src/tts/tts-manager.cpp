@@ -2,7 +2,6 @@
 #include "azure-tts-backend.h"
 #include "tts-cleaner.h"
 #include <obs-module.h>
-#include <QDateTime>
 #include <algorithm>
 
 TtsManager::TtsManager(QObject *parent)
@@ -39,9 +38,7 @@ TtsManager::~TtsManager()
 
 bool TtsManager::is_busy() const
 {
-    bool sink_playing = audio_sink_ && audio_sink_->is_playing();
-    bool obs_playing = obs_sink_ && obs_sink_->is_playing();
-    return in_flight_ || sink_playing || obs_playing;
+    return in_flight_ || audio_sink_->is_playing() || obs_sink_->is_playing();
 }
 
 bool TtsManager::has_active_obs_source()
@@ -52,14 +49,10 @@ bool TtsManager::has_active_obs_source()
 void TtsManager::update_config(const TtsConfig &config)
 {
     config_ = config;
-    if (backend_) {
-        backend_->update_config(config_);
-    }
-    if (audio_sink_) {
-        audio_sink_->set_sample_rate(config_.sample_rate());
-        audio_sink_->set_device_id(config_.audio_device_id);
-        audio_sink_->set_volume(config_.device_volume / 100.0f);
-    }
+    backend_->update_config(config_);
+    audio_sink_->set_sample_rate(config_.sample_rate());
+    audio_sink_->set_device_id(config_.audio_device_id);
+    audio_sink_->set_volume(config_.device_volume / 100.0f);
     if (!config_.enabled) {
         stop_and_clear();
     }
@@ -75,15 +68,9 @@ void TtsManager::set_enabled(bool enabled)
 
 void TtsManager::stop_and_clear()
 {
-    if (backend_) {
-        backend_->cancel();
-    }
-    if (audio_sink_) {
-        audio_sink_->stop();
-    }
-    if (obs_sink_) {
-        obs_sink_->stop();
-    }
+    backend_->cancel();
+    audio_sink_->stop();
+    obs_sink_->stop();
     in_flight_ = false;
     current_msg_channels_ = TtsOutputChannel::None;
     active_playback_channels_ = TtsOutputChannel::None;
@@ -98,17 +85,14 @@ void TtsManager::test_speak(const QString &text)
 
     TtsOutputChannel channels = config_.calculate_channels(TtsPriority::SuperChat);
     if (channels == TtsOutputChannel::None) {
-        // 若两路均未勾选，默认试听两路或开启的一路
+        // 路由矩阵未勾选任何通道时回退到双通道，实际播放仍受各通道总开关约束
         channels = TtsOutputChannel::Both;
     }
 
     TtsMessage msg;
-    msg.id = next_id_++;
-    msg.priority = TtsPriority::SuperChat; // 试听使用最高优先级
+    msg.priority = TtsPriority::SuperChat; // 试听按 SC 优先级立即入队
     msg.target_channels = channels;
     msg.text = text.trimmed();
-    msg.sender = "系统测试";
-    msg.timestamp_ms = QDateTime::currentMSecsSinceEpoch();
 
     enqueue_message(msg);
 }
@@ -120,18 +104,14 @@ void TtsManager::on_danmaku_received(const DanmakuMessage &msg)
     if (channels == TtsOutputChannel::None) return;
 
     QString cleaned = TtsCleaner::clean_danmaku(
-        QString::fromStdString(msg.username),
         QString::fromStdString(msg.message)
     );
     if (cleaned.isEmpty()) return;
 
     TtsMessage item;
-    item.id = next_id_++;
     item.priority = TtsPriority::Normal;
     item.target_channels = channels;
     item.text = cleaned;
-    item.sender = QString::fromStdString(msg.username);
-    item.timestamp_ms = QDateTime::currentMSecsSinceEpoch();
 
     enqueue_message(item);
 }
@@ -152,12 +132,9 @@ void TtsManager::on_gift_received(const GiftMessage &msg)
     if (formatted.isEmpty()) return;
 
     TtsMessage item;
-    item.id = next_id_++;
     item.priority = TtsPriority::Gift;
     item.target_channels = channels;
     item.text = formatted;
-    item.sender = QString::fromStdString(msg.username);
-    item.timestamp_ms = QDateTime::currentMSecsSinceEpoch();
 
     enqueue_message(item);
 }
@@ -170,18 +147,14 @@ void TtsManager::on_super_chat_received(const SuperChatMessage &msg)
 
     QString formatted = TtsCleaner::format_super_chat(
         QString::fromStdString(msg.username),
-        msg.price,
         QString::fromStdString(msg.message)
     );
     if (formatted.isEmpty()) return;
 
     TtsMessage item;
-    item.id = next_id_++;
     item.priority = TtsPriority::SuperChat;
     item.target_channels = channels;
     item.text = formatted;
-    item.sender = QString::fromStdString(msg.username);
-    item.timestamp_ms = QDateTime::currentMSecsSinceEpoch();
 
     enqueue_message(item);
 }
@@ -204,12 +177,9 @@ void TtsManager::on_guard_received(const GuardMessage &msg)
          msg.username.c_str(), msg.guard_level, formatted.toUtf8().constData());
 
     TtsMessage item;
-    item.id = next_id_++;
     item.priority = TtsPriority::Guard;
     item.target_channels = channels;
     item.text = formatted;
-    item.sender = QString::fromStdString(msg.username);
-    item.timestamp_ms = QDateTime::currentMSecsSinceEpoch();
 
     enqueue_message(item);
 }
@@ -221,18 +191,14 @@ void TtsManager::on_like_received(const LikeMessage &msg)
     if (channels == TtsOutputChannel::None) return;
 
     QString formatted = TtsCleaner::format_like(
-        QString::fromStdString(msg.username),
-        msg.like_count
+        QString::fromStdString(msg.username)
     );
     if (formatted.isEmpty()) return;
 
     TtsMessage item;
-    item.id = next_id_++;
     item.priority = TtsPriority::Like;
     item.target_channels = channels;
     item.text = formatted;
-    item.sender = QString::fromStdString(msg.username);
-    item.timestamp_ms = QDateTime::currentMSecsSinceEpoch();
 
     enqueue_message(item);
 }
@@ -263,8 +229,7 @@ void TtsManager::on_entry_received(const EntryMessage &msg)
 
     QString formatted = TtsCleaner::format_entry(
         QString::fromStdString(msg.username),
-        msg.guard_level,
-        QString::fromStdString(msg.medal_name)
+        msg.guard_level
     );
     if (formatted.isEmpty()) return;
 
@@ -272,12 +237,9 @@ void TtsManager::on_entry_received(const EntryMessage &msg)
          msg.username.c_str(), msg.guard_level, formatted.toUtf8().constData());
 
     TtsMessage item;
-    item.id = next_id_++;
     item.priority = TtsPriority::Entry;
     item.target_channels = channels;
     item.text = formatted;
-    item.sender = QString::fromStdString(msg.username);
-    item.timestamp_ms = QDateTime::currentMSecsSinceEpoch();
 
     enqueue_message(item);
 }
@@ -328,39 +290,33 @@ void TtsManager::process_queue()
     current_msg_channels_ = first.target_channels;
     QString text_to_speak;
 
+    auto merge_consecutive = [&](TtsPriority priority, size_t max_count, size_t max_chars) {
+        std::vector<TtsMessage> batch;
+        batch.push_back(first);
+        while (!queue_.empty() && queue_.front().priority == priority &&
+               queue_.front().target_channels == first.target_channels &&
+               batch.size() < max_count) {
+            batch.push_back(queue_.front());
+            queue_.pop_front();
+        }
+        return TtsCleaner::merge_messages(batch, max_chars);
+    };
+
     if (config_.merge_enabled && !queue_.empty()) {
-        if (first.priority == TtsPriority::Normal) {
-            // 合并连续普通弹幕（最多 4 条，总长度 ≤ 100 字）
-            std::vector<TtsMessage> batch;
-            batch.push_back(first);
-            while (!queue_.empty() && queue_.front().priority == TtsPriority::Normal &&
-                   queue_.front().target_channels == first.target_channels && batch.size() < 4) {
-                batch.push_back(queue_.front());
-                queue_.pop_front();
-            }
-            text_to_speak = TtsCleaner::merge_messages(batch, 100);
-        } else if (first.priority == TtsPriority::Entry) {
-            // 合并连续进房消息（最多 3 条）
-            std::vector<TtsMessage> batch;
-            batch.push_back(first);
-            while (!queue_.empty() && queue_.front().priority == TtsPriority::Entry &&
-                   queue_.front().target_channels == first.target_channels && batch.size() < 3) {
-                batch.push_back(queue_.front());
-                queue_.pop_front();
-            }
-            text_to_speak = TtsCleaner::merge_messages(batch, 80);
-        } else if (first.priority == TtsPriority::Like) {
-            // 合并连续点赞消息（最多 4 条）
-            std::vector<TtsMessage> batch;
-            batch.push_back(first);
-            while (!queue_.empty() && queue_.front().priority == TtsPriority::Like &&
-                   queue_.front().target_channels == first.target_channels && batch.size() < 4) {
-                batch.push_back(queue_.front());
-                queue_.pop_front();
-            }
-            text_to_speak = TtsCleaner::merge_messages(batch, 60);
-        } else {
+        switch (first.priority) {
+        // 普通弹幕最多 4 条/100 字；进房最多 3 条/80 字；点赞最多 4 条/60 字
+        case TtsPriority::Normal:
+            text_to_speak = merge_consecutive(first.priority, 4, 100);
+            break;
+        case TtsPriority::Entry:
+            text_to_speak = merge_consecutive(first.priority, 3, 80);
+            break;
+        case TtsPriority::Like:
+            text_to_speak = merge_consecutive(first.priority, 4, 60);
+            break;
+        default:
             text_to_speak = first.text;
+            break;
         }
     } else {
         text_to_speak = first.text;
