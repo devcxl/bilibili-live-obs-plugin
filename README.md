@@ -102,5 +102,6 @@ sudo cp build/libbilibili-live-obs.so /usr/lib/obs-plugins/
 - [文档索引](docs/README.md)
 - [新用户使用指南](docs/user-guide.md)
 - [架构总览](docs/dev/architecture.md)
+- [包依赖图与分层约束](docs/dev/package-dependencies.md)
 - [测试指南](docs/dev/testing.md)
 - [ADR（架构决策记录）](docs/adr/)

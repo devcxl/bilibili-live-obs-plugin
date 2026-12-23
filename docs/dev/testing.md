@@ -52,6 +52,7 @@ cmake -B build -G Ninja -DBUILD_TESTING=OFF
 | `test_danmaku_ws_lifecycle` | 连接状态机（Closed/Connecting/Connected）、鉴权、心跳、手动关闭后不重连、`start_app` 7001 冷却、析构安全 |
 | `test_danmaku_ws_failover` | 多集群 `wss_link` 轮换、单链接冷却、指数退避、显式鉴权拒绝、心跳独立性、握手超时 |
 | `test_tts_audio_routing` | 路由矩阵默认值、全局通道开关、配置向后兼容（调用真实 `ConfigManager::parse_tts_routing`）、OBS 音频源注册表生命周期 |
+| `package_layering` | 通过 `tools/check-package-layering.py` 校验 `src/` 包归属完整、include 可解析、跨包依赖严格向下（见 [`package-dependencies.md`](package-dependencies.md)） |
 
 ### 覆盖边界
 

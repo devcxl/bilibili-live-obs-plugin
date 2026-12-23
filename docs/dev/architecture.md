@@ -3,6 +3,7 @@
 本文描述插件当前实现的模块划分、依赖方向、线程模型与关键数据流，供开发与评审时快速建立全局视图。
 
 - 术语约定见 [`CONTEXT.md`](../../CONTEXT.md)
+- 包级依赖图、分层约束与校验见 [`package-dependencies.md`](package-dependencies.md)
 - 非显然的设计决策见 [`docs/adr/`](../adr/)
 - 已完成的特性方案见 [`docs/dev/specs/`](specs/)
 - 历史缺陷与修复背景见 [`docs/dev/research/codebase-audit-report.md`](research/codebase-audit-report.md)
@@ -36,6 +37,8 @@ src/
 ├── danmaku-ws.{h,cpp}         # Open Live 长连客户端（状态机、心跳、重连、故障切换）
 ├── danmaku/
 │   ├── open-live-client.{h,cpp}  # 开放平台 HTTP 协议（签名/start_app/heartbeat/end_app）
+│   ├── open-live-types.h         # 开放平台凭据与响应 DTO
+│   ├── danmaku-types.h           # 弹幕/礼物/SC 等领域消息结构
 │   ├── danmaku-codec.{h,cpp}     # 官方长连二进制包编解码
 │   ├── danmaku-parser.{h,cpp}    # 业务消息 JSON → 领域消息结构
 │   └── danmaku-packet.h          # 包头与协议常量
@@ -76,7 +79,9 @@ vendor/nlohmann/                # 单头 JSON 库
 
 约束：
 
+- 包级依赖必须严格向下，每个包固定归属一层；完整包图、分层清单与校验脚本见 [`package-dependencies.md`](package-dependencies.md)。
 - UI 层不直接发 HTTP，也不直接解析协议；所有 B站协议细节收敛在 `BilibiliApi` 与 `danmaku/`。
+- `danmaku-parser` / `danmaku-codec` 等协议包只依赖 L0 类型与协议常量，不反向引用 `DanmakuWebSocket` 或配置。
 - `DanmakuWebSocket` 不依赖 UI，只发 Qt 信号；`DanmakuDisplay` 与 `TtsManager` 都是消费者。
 - `TtsManager` 不依赖 `BiliDock`，只依赖消息结构与配置；设置对话框是唯一直接操作它的 UI。
 - 服务对象由 `plugin-main.cpp` 创建并持有，`BiliDock` 只保存裸指针，不拥有服务生命周期。
