@@ -1,4 +1,11 @@
 find_package(Qt6 REQUIRED COMPONENTS Test)
+find_package(Python3 COMPONENTS Interpreter)
+
+if(Python3_Interpreter_FOUND)
+  add_test(NAME package_layering
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check-package-layering.py
+  )
+endif()
 
 set(TEST_SUPPORT_SOURCES
   support/fake_network_reply.cpp
