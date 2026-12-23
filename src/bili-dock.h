@@ -16,7 +16,6 @@
 #include <QNetworkReply>
 #include <obs.h>
 
-#include "bilibili-api.h"
 #include "config-manager.h"
 #include "auth-service.h"
 #include "danmaku-display.h"

@@ -82,6 +82,8 @@ set(HEADERS
   src/obs-stream-service.h
   src/danmaku-settings-dialog.h
   src/danmaku/danmaku-packet.h
+  src/danmaku/danmaku-types.h
+  src/danmaku/open-live-types.h
   src/danmaku/danmaku-codec.h
   src/danmaku/danmaku-parser.h
   src/danmaku/open-live-client.h

@@ -2,8 +2,9 @@
 
 #include <string>
 #include <optional>
-#include "../danmaku-ws.h"
+#include <nlohmann/json.hpp>
 #include "danmaku-packet.h"
+#include "danmaku-types.h"
 
 namespace danmaku {
 

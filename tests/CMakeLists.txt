@@ -22,6 +22,8 @@ set(DANMAKU_CORE_SOURCES
 
 set(DANMAKU_CORE_HEADERS
   ${CMAKE_SOURCE_DIR}/src/danmaku/danmaku-packet.h
+  ${CMAKE_SOURCE_DIR}/src/danmaku/danmaku-types.h
+  ${CMAKE_SOURCE_DIR}/src/danmaku/open-live-types.h
   ${CMAKE_SOURCE_DIR}/src/danmaku/danmaku-codec.h
   ${CMAKE_SOURCE_DIR}/src/danmaku/danmaku-parser.h
   ${CMAKE_SOURCE_DIR}/src/danmaku/open-live-client.h

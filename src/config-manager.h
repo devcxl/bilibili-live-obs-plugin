@@ -4,7 +4,7 @@
 #include <unordered_map>
 #include <nlohmann/json.hpp>
 
-#include "danmaku/open-live-client.h"
+#include "danmaku/open-live-types.h"
 #include "tts/tts-types.h"
 
 using json = nlohmann::json;

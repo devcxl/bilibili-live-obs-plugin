@@ -7,7 +7,7 @@
 #include "tts-backend.h"
 #include "pcm-audio-sink.h"
 #include "obs-audio-source.h"
-#include "../danmaku-ws.h"
+#include "../danmaku/danmaku-types.h"
 
 class TtsManager : public QObject {
     Q_OBJECT
